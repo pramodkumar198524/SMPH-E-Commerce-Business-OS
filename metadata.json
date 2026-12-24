@@ -1,0 +1,6 @@
+{
+  "name": "VyaparBazaar — E-Commerce & Business OS",
+  "description": "Complete Indian e-commerce storefront, POS billing counter, Khata ledger, CRM, WhatsApp ordering, GST invoicing, courier & delivery boy app, Excel bulk catalog, and PDF catalogue suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

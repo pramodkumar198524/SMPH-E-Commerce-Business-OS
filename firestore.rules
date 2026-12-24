@@ -1,0 +1,1888 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return verified() && (
+        request.auth.token.email == 'pramodkumar198524@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function partnerKey() {
+      return (request.auth != null && request.auth.token.email is string)
+        ? request.auth.token.email.lower().replace('[^a-z0-9_\\-]', '_')
+        : '_none_';
+    }
+
+    function isPartnerActive() {
+      return verified() &&
+        exists(/databases/$(database)/documents/partnerAccess/$(partnerKey())) &&
+        get(/databases/$(database)/documents/partnerAccess/$(partnerKey())).data.accessEnabled == true &&
+        get(/databases/$(database)/documents/partnerAccess/$(partnerKey())).data.status == 'active';
+    }
+
+    function partnerHas(perm) {
+      return isPartnerActive() &&
+        'permissions' in get(/databases/$(database)/documents/partnerAccess/$(partnerKey())).data &&
+        perm in get(/databases/$(database)/documents/partnerAccess/$(partnerKey())).data.permissions &&
+        get(/databases/$(database)/documents/partnerAccess/$(partnerKey())).data.permissions[perm] == true;
+    }
+
+    function validId(id) {
+      return id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function optBool(m, k) {
+      return !(k in m) || m[k] is bool;
+    }
+
+    function optStr(m, k, maxLen) {
+      return !(k in m) || (m[k] is string && m[k].size() <= maxLen);
+    }
+
+    function optMapList(m, k, maxLen) {
+      return !(k in m) || (m[k] is list && m[k].size() <= maxLen && (m[k].size() == 0 || m[k][0] is map));
+    }
+
+    function optNum(m, k, minV, maxV) {
+      return !(k in m) || (m[k] is number && m[k] >= minV && m[k] <= maxV);
+    }
+
+    function orderKeysOk() {
+      return request.resource.data.keys().hasOnly(['orderNumber', 'customerId', 'customerName', 'customerPhone', 'customerEmail', 'address', 'area', 'city', 'state', 'pincode', 'distanceKm', 'channel', 'paymentMethod', 'paymentStatus', 'subtotal', 'gstTotal', 'discountTotal', 'shippingFee', 'grandTotal', 'amountPaid', 'balanceDue', 'couponCode', 'status', 'courierPartner', 'awbNumber', 'deliveryBoyId', 'deliveryBoyName', 'deliveryBoyUid', 'deliveryOtp', 'deliveryNote', 'externalProductUrl', 'pickupAddress', 'pickupSourceName', 'pickupLat', 'pickupLng', 'dropLat', 'dropLng', 'dropFormattedAddress', 'locationSource', 'customerLiveLat', 'customerLiveLng', 'customerLiveUpdatedAt', 'riderLiveLat', 'riderLiveLng', 'riderLiveUpdatedAt', 'riderArrivedAtDrop', 'riderArrivedAt', 'geofenceAlertSent', 'geofenceAlertSentAt', 'geofenceDistanceMeters', 'geofenceRadiusMeters', 'deliveryBoyPhone', 'deliveryBoyVehicle', 'hideRiderPopup', 'rejectedRiderIds', 'riderOfferExpiresAtIso', 'customerRating', 'customerFeedback', 'returnReason', 'returnNote', 'returnRequestedAt', 'refundAmount', 'restockedAt', 'loyaltyPointsRedeemed', 'walletAmountUsed', 'deliveryTimeSlot', 'buyerGstin', 'buyerCompanyName', 'referralCodeUsed', 'warrantyMonths', 'warrantyExpiresAt', 'serialNumbers', 'podRecipientName', 'podSignatureDataUrl', 'podSignedAtIso', 'podPhotoDataUrl', 'podPhotoCapturedAtIso', 'returnQcStatus', 'returnQcChecks', 'returnQcNote', 'returnQcByName', 'returnQcAtIso', 'items', 'createdAt', 'updatedAt']);
+    }
+
+    function validLat(val) {
+      return val is number && val >= -90 && val <= 90;
+    }
+
+    function validLng(val) {
+      return val is number && val >= -180 && val <= 180;
+    }
+
+    match /products/{productId} {
+      allow read: if resource.data.isPublished == true || isAdmin() || partnerHas('canManageProducts') || partnerHas('canOpenPosCrm') || partnerHas('canSeeBusinessOs');
+      allow create: if (isAdmin() || partnerHas('canManageProducts')) && validId(productId) &&
+        request.resource.data.keys().hasAll(['sku', 'name', 'category', 'price', 'mrp', 'gstRate', 'hsnCode', 'stock', 'unit', 'isPublished', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['sku', 'esinCode', 'name', 'category', 'description', 'price', 'mrp', 'gstRate', 'hsnCode', 'stock', 'unit', 'imageUrl', 'galleryUrls', 'sourceUrl', 'isPublished', 'merchantId', 'merchantName', 'variants', 'wholesaleSlabs', 'batchNo', 'expiryDate', 'shopStock', 'godownStock', 'warrantyMonths', 'weightKg', 'lengthCm', 'widthCm', 'heightCm', 'createdAt', 'updatedAt']) &&
+        request.resource.data.name is string && request.resource.data.name.size() <= 140 &&
+        (!('esinCode' in request.resource.data) || (request.resource.data.esinCode is string && request.resource.data.esinCode.size() <= 40)) &&
+        (!('sourceUrl' in request.resource.data) || (request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 500)) &&
+        (!('galleryUrls' in request.resource.data) || (request.resource.data.galleryUrls is list && request.resource.data.galleryUrls.size() <= 8)) &&
+        (!('variants' in request.resource.data) || (request.resource.data.variants is list && request.resource.data.variants.size() <= 12)) &&
+        (!('wholesaleSlabs' in request.resource.data) || (request.resource.data.wholesaleSlabs is list && request.resource.data.wholesaleSlabs.size() <= 8)) &&
+        (!('batchNo' in request.resource.data) || (request.resource.data.batchNo is string && request.resource.data.batchNo.size() <= 40)) &&
+        (!('expiryDate' in request.resource.data) || (request.resource.data.expiryDate is string && request.resource.data.expiryDate.size() <= 20)) &&
+        (!('shopStock' in request.resource.data) || (request.resource.data.shopStock is number && request.resource.data.shopStock >= 0 && request.resource.data.shopStock <= 1000000)) &&
+        (!('godownStock' in request.resource.data) || (request.resource.data.godownStock is number && request.resource.data.godownStock >= 0 && request.resource.data.godownStock <= 1000000)) &&
+        (!('warrantyMonths' in request.resource.data) || (request.resource.data.warrantyMonths is number && request.resource.data.warrantyMonths >= 0 && request.resource.data.warrantyMonths <= 120)) &&
+        (!('weightKg' in request.resource.data) || (request.resource.data.weightKg is number && request.resource.data.weightKg >= 0 && request.resource.data.weightKg <= 5000)) &&
+        (!('lengthCm' in request.resource.data) || (request.resource.data.lengthCm is number && request.resource.data.lengthCm >= 0 && request.resource.data.lengthCm <= 1000)) &&
+        (!('widthCm' in request.resource.data) || (request.resource.data.widthCm is number && request.resource.data.widthCm >= 0 && request.resource.data.widthCm <= 1000)) &&
+        (!('heightCm' in request.resource.data) || (request.resource.data.heightCm is number && request.resource.data.heightCm >= 0 && request.resource.data.heightCm <= 1000)) &&
+        request.resource.data.price is number && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canManageProducts')) &&
+        request.resource.data.keys().hasOnly(['sku', 'esinCode', 'name', 'category', 'description', 'price', 'mrp', 'gstRate', 'hsnCode', 'stock', 'unit', 'imageUrl', 'galleryUrls', 'sourceUrl', 'isPublished', 'merchantId', 'merchantName', 'variants', 'wholesaleSlabs', 'batchNo', 'expiryDate', 'shopStock', 'godownStock', 'warrantyMonths', 'weightKg', 'lengthCm', 'widthCm', 'heightCm', 'createdAt', 'updatedAt']) &&
+        request.resource.data.name is string && request.resource.data.name.size() <= 140 &&
+        (!('esinCode' in request.resource.data) || (request.resource.data.esinCode is string && request.resource.data.esinCode.size() <= 40)) &&
+        (!('sourceUrl' in request.resource.data) || (request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 500)) &&
+        (!('galleryUrls' in request.resource.data) || (request.resource.data.galleryUrls is list && request.resource.data.galleryUrls.size() <= 8)) &&
+        (!('variants' in request.resource.data) || (request.resource.data.variants is list && request.resource.data.variants.size() <= 12)) &&
+        (!('wholesaleSlabs' in request.resource.data) || (request.resource.data.wholesaleSlabs is list && request.resource.data.wholesaleSlabs.size() <= 8)) &&
+        (!('batchNo' in request.resource.data) || (request.resource.data.batchNo is string && request.resource.data.batchNo.size() <= 40)) &&
+        (!('expiryDate' in request.resource.data) || (request.resource.data.expiryDate is string && request.resource.data.expiryDate.size() <= 20)) &&
+        (!('shopStock' in request.resource.data) || (request.resource.data.shopStock is number && request.resource.data.shopStock >= 0 && request.resource.data.shopStock <= 1000000)) &&
+        (!('godownStock' in request.resource.data) || (request.resource.data.godownStock is number && request.resource.data.godownStock >= 0 && request.resource.data.godownStock <= 1000000)) &&
+        (!('warrantyMonths' in request.resource.data) || (request.resource.data.warrantyMonths is number && request.resource.data.warrantyMonths >= 0 && request.resource.data.warrantyMonths <= 120)) &&
+        (!('weightKg' in request.resource.data) || (request.resource.data.weightKg is number && request.resource.data.weightKg >= 0 && request.resource.data.weightKg <= 5000)) &&
+        (!('lengthCm' in request.resource.data) || (request.resource.data.lengthCm is number && request.resource.data.lengthCm >= 0 && request.resource.data.lengthCm <= 1000)) &&
+        (!('widthCm' in request.resource.data) || (request.resource.data.widthCm is number && request.resource.data.widthCm >= 0 && request.resource.data.widthCm <= 1000)) &&
+        (!('heightCm' in request.resource.data) || (request.resource.data.heightCm is number && request.resource.data.heightCm >= 0 && request.resource.data.heightCm <= 1000)) &&
+        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function partnerMerchantId() {
+      return isPartnerActive() &&
+        'merchantId' in get(/databases/$(database)/documents/partnerAccess/$(partnerKey())).data
+        ? get(/databases/$(database)/documents/partnerAccess/$(partnerKey())).data.merchantId
+        : '';
+    }
+
+    function partnerIsStaff() {
+      return isPartnerActive() &&
+        'role' in get(/databases/$(database)/documents/partnerAccess/$(partnerKey())).data &&
+        get(/databases/$(database)/documents/partnerAccess/$(partnerKey())).data.role == 'staff';
+    }
+
+    function canPartnerTouchServiceData(data) {
+      return partnerHas('canManageServices') && (
+        partnerIsStaff() ||
+        !('merchantId' in data) ||
+        data.merchantId == '' ||
+        data.merchantId == partnerMerchantId()
+      );
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['name', 'category', 'price', 'gstRate', 'durationMins', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'category', 'description', 'price', 'gstRate', 'durationMins', 'isActive', 'merchantId', 'merchantName', 'imageUrl', 'imageKeyword', 'visitChargeEnabled', 'visitBaseFee', 'visitPerKmRate', 'visitFreeKm', 'timeChargeEnabled', 'timeRatePerHour', 'dayChargeEnabled', 'dayRate', 'allowUpfrontVisitPay', 'allowUpiPayment', 'allowCodPayment', 'serviceUpiId', 'areaRestrictionEnabled', 'areaMode', 'areaRules', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+        optStr(data, 'description', 600) &&
+        data.price is number && data.price >= 0 && data.price <= 10000000 &&
+        data.gstRate is number && data.gstRate >= 0 && data.gstRate <= 100 &&
+        data.durationMins is number && data.durationMins >= 5 && data.durationMins <= 1440 &&
+        data.isActive is bool &&
+        optStr(data, 'merchantId', 128) &&
+        optStr(data, 'merchantName', 120) &&
+        optStr(data, 'imageUrl', 32000) &&
+        optStr(data, 'imageKeyword', 100) &&
+        optBool(data, 'visitChargeEnabled') &&
+        optNum(data, 'visitBaseFee', 0, 100000) &&
+        optNum(data, 'visitPerKmRate', 0, 10000) &&
+        optNum(data, 'visitFreeKm', 0, 500) &&
+        optBool(data, 'timeChargeEnabled') &&
+        optNum(data, 'timeRatePerHour', 0, 100000) &&
+        optBool(data, 'dayChargeEnabled') &&
+        optNum(data, 'dayRate', 0, 500000) &&
+        optBool(data, 'allowUpfrontVisitPay') &&
+        optBool(data, 'allowUpiPayment') &&
+        optBool(data, 'allowCodPayment') &&
+        optStr(data, 'serviceUpiId', 80) &&
+        optBool(data, 'areaRestrictionEnabled') &&
+        (!('areaMode' in data) || data.areaMode in ['all', 'distance', 'pincode', 'state_city', 'any_match']) &&
+        optMapList(data, 'areaRules', 30);
+    }
+
+    match /services/{serviceId} {
+      allow read: if resource.data.isActive == true || isAdmin() || partnerHas('canManageServices') || partnerHas('canSeeBusinessOs');
+      allow create: if validId(serviceId) &&
+        isValidService(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        (isAdmin() || canPartnerTouchServiceData(request.resource.data));
+      allow update: if validId(serviceId) &&
+        isValidService(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        (isAdmin() || (
+          canPartnerTouchServiceData(resource.data) &&
+          canPartnerTouchServiceData(request.resource.data)
+        ));
+      allow delete: if validId(serviceId) &&
+        (isAdmin() || canPartnerTouchServiceData(resource.data));
+    }
+
+    match /coupons/{couponId} {
+      function validCouponTargeting(data) {
+        return (!('minQuantity' in data) || (data.minQuantity is number && data.minQuantity >= 1 && data.minQuantity <= 10000)) &&
+          (!('allowedQuantities' in data) || (data.allowedQuantities is list && data.allowedQuantities.size() <= 30)) &&
+          (!('applicableProductIds' in data) || (data.applicableProductIds is list && data.applicableProductIds.size() <= 200)) &&
+          (!('allowedPincodes' in data) || (data.allowedPincodes is list && data.allowedPincodes.size() <= 200)) &&
+          (!('allowedStates' in data) || (data.allowedStates is list && data.allowedStates.size() <= 50)) &&
+          (!('minDistanceKm' in data) || (data.minDistanceKm is number && data.minDistanceKm >= 0 && data.minDistanceKm <= 10000)) &&
+          (!('maxDistanceKm' in data) || (data.maxDistanceKm is number && data.maxDistanceKm >= 0 && data.maxDistanceKm <= 10000)) &&
+          (!('customerOrderMode' in data) || (data.customerOrderMode in ['all', 'first_order', 'repeat', 'exact_orders'])) &&
+          (!('allowedOrderNumbers' in data) || (data.allowedOrderNumbers is list && data.allowedOrderNumbers.size() <= 30)) &&
+          (!('minCustomerOrders' in data) || (data.minCustomerOrders is number && data.minCustomerOrders >= 1 && data.minCustomerOrders <= 10000)) &&
+          (!('allowedCustomerIds' in data) || (data.allowedCustomerIds is list && data.allowedCustomerIds.size() <= 200)) &&
+          (!('maxTotalUses' in data) || (data.maxTotalUses is number && data.maxTotalUses >= 1 && data.maxTotalUses <= 1000000));
+      }
+      function validCouponBase(data) {
+        return data.keys().hasOnly(['code', 'title', 'discountType', 'discountValue', 'minOrderAmount', 'maxDiscount', 'validUntil', 'isActive', 'minQuantity', 'allowedQuantities', 'applicableProductIds', 'allowedPincodes', 'allowedStates', 'minDistanceKm', 'maxDistanceKm', 'customerOrderMode', 'allowedOrderNumbers', 'minCustomerOrders', 'allowedCustomerIds', 'maxTotalUses', 'createdAt', 'updatedAt']) &&
+          data.code is string && data.code.size() <= 30 &&
+          data.discountType in ['percent', 'flat'] &&
+          data.validUntil is string && data.validUntil.size() <= 30 &&
+          validCouponTargeting(data);
+      }
+      allow read: if resource.data.isActive == true || isAdmin() || partnerHas('canManageCoupons') || partnerHas('canSeeBusinessOs');
+      allow create: if (isAdmin() || partnerHas('canManageCoupons')) && validId(couponId) &&
+        request.resource.data.keys().hasAll(['code', 'title', 'discountType', 'discountValue', 'minOrderAmount', 'maxDiscount', 'validUntil', 'isActive', 'createdAt', 'updatedAt']) &&
+        validCouponBase(request.resource.data) &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canManageCoupons')) &&
+        validCouponBase(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      function orderCommonValid(data) {
+        return (!('externalProductUrl' in data) || (data.externalProductUrl is string && data.externalProductUrl.size() <= 500)) &&
+          (!('pickupAddress' in data) || (data.pickupAddress is string && data.pickupAddress.size() <= 300)) &&
+          (!('pickupSourceName' in data) || (data.pickupSourceName is string && data.pickupSourceName.size() <= 100)) &&
+          (!('pickupLat' in data) || validLat(data.pickupLat)) &&
+          (!('pickupLng' in data) || validLng(data.pickupLng)) &&
+          (!('dropLat' in data) || validLat(data.dropLat)) &&
+          (!('dropLng' in data) || validLng(data.dropLng)) &&
+          (!('dropFormattedAddress' in data) || (data.dropFormattedAddress is string && data.dropFormattedAddress.size() <= 320)) &&
+          (!('locationSource' in data) || data.locationSource in ['browser_gps', 'geocoded_address', 'pincode_fallback']) &&
+          (!('customerLiveLat' in data) || validLat(data.customerLiveLat)) &&
+          (!('customerLiveLng' in data) || validLng(data.customerLiveLng)) &&
+          (!('customerLiveUpdatedAt' in data) || (data.customerLiveUpdatedAt is string && data.customerLiveUpdatedAt.size() <= 40)) &&
+          (!('walletAmountUsed' in data) || (data.walletAmountUsed is number && data.walletAmountUsed >= 0 && data.walletAmountUsed <= 10000000)) &&
+          (!('deliveryTimeSlot' in data) || (data.deliveryTimeSlot is string && data.deliveryTimeSlot.size() <= 80)) &&
+          (!('buyerGstin' in data) || (data.buyerGstin is string && data.buyerGstin.size() <= 20)) &&
+          (!('buyerCompanyName' in data) || (data.buyerCompanyName is string && data.buyerCompanyName.size() <= 120)) &&
+          (!('referralCodeUsed' in data) || (data.referralCodeUsed is string && data.referralCodeUsed.size() <= 30)) &&
+          (!('warrantyMonths' in data) || (data.warrantyMonths is number && data.warrantyMonths >= 0 && data.warrantyMonths <= 120)) &&
+          (!('warrantyExpiresAt' in data) || (data.warrantyExpiresAt is string && data.warrantyExpiresAt.size() <= 20)) &&
+          (!('serialNumbers' in data) || (data.serialNumbers is string && data.serialNumbers.size() <= 240));
+      }
+      allow read: if verified() && (resource.data.customerId == request.auth.uid || ('deliveryBoyUid' in resource.data && resource.data.deliveryBoyUid == request.auth.uid) || isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm'));
+      allow create: if verified() && validId(orderId) &&
+        request.resource.data.keys().hasAll(['orderNumber', 'customerId', 'customerName', 'customerPhone', 'address', 'state', 'pincode', 'channel', 'paymentMethod', 'paymentStatus', 'subtotal', 'gstTotal', 'discountTotal', 'shippingFee', 'grandTotal', 'amountPaid', 'balanceDue', 'status', 'items', 'createdAt', 'updatedAt']) &&
+        orderKeysOk() &&
+        orderCommonValid(request.resource.data) &&
+        (!('loyaltyPointsRedeemed' in request.resource.data) || (request.resource.data.loyaltyPointsRedeemed is number && request.resource.data.loyaltyPointsRedeemed >= 0 && request.resource.data.loyaltyPointsRedeemed <= 100000)) &&
+        request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 50 &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time &&
+        (isAdmin() || partnerHas('canOpenPosCrm') || (request.resource.data.customerId == request.auth.uid && request.resource.data.paymentMethod != 'khata' && request.resource.data.paymentStatus == 'pending' && request.resource.data.amountPaid == 0 && (request.resource.data.status == 'pending' || (request.resource.data.status == 'confirmed' && request.resource.data.paymentMethod in ['online', 'partial'] && 'deliveryNote' in request.resource.data && request.resource.data.deliveryNote is string && request.resource.data.deliveryNote.matches('.*UTR: [0-9]{12}.*')))));
+      allow update: if verified() &&
+        orderKeysOk() &&
+        orderCommonValid(request.resource.data) &&
+        (!('podRecipientName' in request.resource.data) || (request.resource.data.podRecipientName is string && request.resource.data.podRecipientName.size() <= 100)) &&
+        (!('podSignatureDataUrl' in request.resource.data) || (request.resource.data.podSignatureDataUrl is string && request.resource.data.podSignatureDataUrl.size() <= 60000)) &&
+        (!('podSignedAtIso' in request.resource.data) || (request.resource.data.podSignedAtIso is string && request.resource.data.podSignedAtIso.size() <= 40)) &&
+        (!('podPhotoDataUrl' in request.resource.data) || (request.resource.data.podPhotoDataUrl is string && request.resource.data.podPhotoDataUrl.size() <= 90000)) &&
+        (!('podPhotoCapturedAtIso' in request.resource.data) || (request.resource.data.podPhotoCapturedAtIso is string && request.resource.data.podPhotoCapturedAtIso.size() <= 40)) &&
+        (!('returnQcStatus' in request.resource.data) || request.resource.data.returnQcStatus in ['restock', 'damaged_writeoff', 'rejected']) &&
+        (!('returnQcChecks' in request.resource.data) || (request.resource.data.returnQcChecks is list && request.resource.data.returnQcChecks.size() <= 10)) &&
+        (!('returnQcNote' in request.resource.data) || (request.resource.data.returnQcNote is string && request.resource.data.returnQcNote.size() <= 300)) &&
+        (!('returnQcByName' in request.resource.data) || (request.resource.data.returnQcByName is string && request.resource.data.returnQcByName.size() <= 100)) &&
+        (!('returnQcAtIso' in request.resource.data) || (request.resource.data.returnQcAtIso is string && request.resource.data.returnQcAtIso.size() <= 40)) &&
+        (!('riderLiveLat' in request.resource.data) || validLat(request.resource.data.riderLiveLat)) &&
+        (!('riderLiveLng' in request.resource.data) || validLng(request.resource.data.riderLiveLng)) &&
+        (!('riderLiveUpdatedAt' in request.resource.data) || (request.resource.data.riderLiveUpdatedAt is string && request.resource.data.riderLiveUpdatedAt.size() <= 40)) &&
+        (!('riderArrivedAtDrop' in request.resource.data) || request.resource.data.riderArrivedAtDrop is bool) &&
+        (!('riderArrivedAt' in request.resource.data) || (request.resource.data.riderArrivedAt is string && request.resource.data.riderArrivedAt.size() <= 40)) &&
+        (!('geofenceAlertSent' in request.resource.data) || request.resource.data.geofenceAlertSent is bool) &&
+        (!('geofenceAlertSentAt' in request.resource.data) || (request.resource.data.geofenceAlertSentAt is string && request.resource.data.geofenceAlertSentAt.size() <= 40)) &&
+        (!('geofenceDistanceMeters' in request.resource.data) || (request.resource.data.geofenceDistanceMeters is number && request.resource.data.geofenceDistanceMeters >= 0 && request.resource.data.geofenceDistanceMeters <= 50000)) &&
+        (!('geofenceRadiusMeters' in request.resource.data) || (request.resource.data.geofenceRadiusMeters is number && request.resource.data.geofenceRadiusMeters >= 50 && request.resource.data.geofenceRadiusMeters <= 5000)) &&
+        (!('deliveryBoyPhone' in request.resource.data) || (request.resource.data.deliveryBoyPhone is string && request.resource.data.deliveryBoyPhone.size() <= 20)) &&
+        (!('deliveryBoyVehicle' in request.resource.data) || (request.resource.data.deliveryBoyVehicle is string && request.resource.data.deliveryBoyVehicle.size() <= 40)) &&
+        (!('hideRiderPopup' in request.resource.data) || request.resource.data.hideRiderPopup is bool) &&
+        (!('rejectedRiderIds' in request.resource.data) || (request.resource.data.rejectedRiderIds is list && request.resource.data.rejectedRiderIds.size() <= 50)) &&
+        (!('riderOfferExpiresAtIso' in request.resource.data) || (request.resource.data.riderOfferExpiresAtIso is string && request.resource.data.riderOfferExpiresAtIso.size() <= 40)) &&
+        (!('customerRating' in request.resource.data) || (request.resource.data.customerRating is number && request.resource.data.customerRating >= 1 && request.resource.data.customerRating <= 5)) &&
+        (!('customerFeedback' in request.resource.data) || (request.resource.data.customerFeedback is string && request.resource.data.customerFeedback.size() <= 300)) &&
+        (!('returnReason' in request.resource.data) || (request.resource.data.returnReason is string && request.resource.data.returnReason.size() <= 120)) &&
+        (!('returnNote' in request.resource.data) || (request.resource.data.returnNote is string && request.resource.data.returnNote.size() <= 400)) &&
+        (!('returnRequestedAt' in request.resource.data) || (request.resource.data.returnRequestedAt is string && request.resource.data.returnRequestedAt.size() <= 40)) &&
+        (!('refundAmount' in request.resource.data) || (request.resource.data.refundAmount is number && request.resource.data.refundAmount >= 0)) &&
+        (!('restockedAt' in request.resource.data) || (request.resource.data.restockedAt is string && request.resource.data.restockedAt.size() <= 40)) &&
+        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time &&
+        request.resource.data.customerId == resource.data.customerId && (
+          isAdmin() ||
+          partnerHas('canViewOrders') ||
+          (resource.data.status != 'delivered' && resource.data.status != 'cancelled' && resource.data.status != 'returned' && resource.data.status != 'refunded' && 'deliveryBoyUid' in resource.data && resource.data.deliveryBoyUid == request.auth.uid && request.resource.data.status in ['confirmed', 'packed', 'shipped', 'out_for_delivery', 'delivered'] && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paymentStatus', 'amountPaid', 'balanceDue', 'deliveryNote', 'riderLiveLat', 'riderLiveLng', 'riderLiveUpdatedAt', 'riderArrivedAtDrop', 'riderArrivedAt', 'geofenceAlertSent', 'geofenceAlertSentAt', 'geofenceDistanceMeters', 'geofenceRadiusMeters', 'podRecipientName', 'podSignatureDataUrl', 'podSignedAtIso', 'podPhotoDataUrl', 'podPhotoCapturedAtIso', 'updatedAt'])) ||
+          (resource.data.status != 'delivered' && resource.data.status != 'cancelled' && resource.data.status != 'returned' && resource.data.status != 'refunded' && resource.data.customerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dropLat', 'dropLng', 'dropFormattedAddress', 'locationSource', 'customerLiveLat', 'customerLiveLng', 'customerLiveUpdatedAt', 'updatedAt'])) ||
+          (resource.data.status == 'delivered' && (resource.data.customerId == request.auth.uid || ('deliveryBoyUid' in resource.data && resource.data.deliveryBoyUid == request.auth.uid)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customerRating', 'customerFeedback', 'updatedAt'])) ||
+          (resource.data.status == 'delivered' && resource.data.customerId == request.auth.uid && request.resource.data.status == 'return_requested' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'returnReason', 'returnNote', 'returnRequestedAt', 'updatedAt'])) ||
+          (resource.data.status in ['pending', 'confirmed'] && resource.data.customerId == request.auth.uid && request.resource.data.status == 'cancelled' && (!('deliveryNote' in request.resource.data) || (request.resource.data.deliveryNote is string && request.resource.data.deliveryNote.size() <= 240)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'deliveryNote', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /customers/{customerId} {
+      function validCustomerDoc(data) {
+        return data.keys().hasOnly(['ownerUid', 'name', 'phone', 'email', 'city', 'state', 'pincode', 'gstin', 'companyName', 'savedAddresses', 'referralCode', 'dob', 'anniversary', 'wishlistItems', 'khataBalance', 'totalSpent', 'ordersCount', 'loyaltyPoints', 'walletBalance', 'paymentPolicy', 'notes', 'createdAt', 'updatedAt']) &&
+          (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 120)) &&
+          (!('savedAddresses' in data) || (data.savedAddresses is list && data.savedAddresses.size() <= 10)) &&
+          (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 30)) &&
+          (!('dob' in data) || (data.dob is string && data.dob.size() <= 20)) &&
+          (!('anniversary' in data) || (data.anniversary is string && data.anniversary.size() <= 20)) &&
+          (!('wishlistItems' in data) || (data.wishlistItems is list && data.wishlistItems.size() <= 50)) &&
+          (!('walletBalance' in data) || (data.walletBalance is number && data.walletBalance >= 0 && data.walletBalance <= 10000000)) &&
+          (!('paymentPolicy' in data) || data.paymentPolicy in ['default', 'both', 'online_only', 'cod_only']);
+      }
+      allow read: if verified() && (('ownerUid' in resource.data && resource.data.ownerUid == request.auth.uid) || isAdmin() || partnerHas('canOpenPosCrm'));
+      allow create: if (isAdmin() || partnerHas('canOpenPosCrm')) && validId(customerId) &&
+        request.resource.data.keys().hasAll(['name', 'phone', 'khataBalance', 'totalSpent', 'ordersCount', 'createdAt', 'updatedAt']) &&
+        validCustomerDoc(request.resource.data) &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if verified() &&
+        validCustomerDoc(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time && (
+          isAdmin() ||
+          partnerHas('canOpenPosCrm') ||
+          ('ownerUid' in resource.data && resource.data.ownerUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['savedAddresses', 'gstin', 'companyName', 'referralCode', 'dob', 'anniversary', 'wishlistItems', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /khataEntries/{entryId} {
+      allow read: if isAdmin() || partnerHas('canOpenPosCrm') || (
+        verified() &&
+        'customerId' in resource.data &&
+        resource.data.customerId is string &&
+        resource.data.customerId.size() > 0 &&
+        exists(/databases/$(database)/documents/customers/$(resource.data.customerId)) &&
+        get(/databases/$(database)/documents/customers/$(resource.data.customerId)).data.ownerUid == request.auth.uid
+      );
+      allow delete: if isAdmin();
+      allow create: if (isAdmin() || partnerHas('canOpenPosCrm')) && validId(entryId) &&
+        request.resource.data.keys().hasAll(['customerId', 'customerName', 'entryType', 'amount', 'mode', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['customerId', 'customerName', 'entryType', 'amount', 'mode', 'note', 'referenceOrder', 'createdAt']) &&
+        request.resource.data.entryType in ['debit', 'credit'] && request.resource.data.amount is number && request.resource.data.amount > 0 &&
+        request.resource.data.createdAt == request.time &&
+        exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId));
+      allow update: if false;
+    }
+
+    function isValidRiderLedgerEntry(data) {
+      return data.keys().hasAll(['riderId', 'riderName', 'entryType', 'amount', 'mode', 'dateStr', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['riderId', 'riderName', 'entryType', 'amount', 'mode', 'dateStr', 'note', 'createdByUid', 'createdAt']) &&
+        data.riderId is string && validId(data.riderId) &&
+        data.riderName is string && data.riderName.size() >= 1 && data.riderName.size() <= 100 &&
+        data.entryType in ['cash_advance', 'fuel_allowance', 'cod_settlement'] &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
+        data.mode in ['cash', 'upi', 'bank'] &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdByUid is string && data.createdByUid == request.auth.uid &&
+        data.createdAt == request.time;
+    }
+
+    match /riderLedgerEntries/{entryId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validId(entryId) &&
+        isValidRiderLedgerEntry(request.resource.data) &&
+        exists(/databases/$(database)/documents/deliveryBoys/$(request.resource.data.riderId));
+      allow update: if false;
+      allow delete: if isAdmin() && validId(entryId);
+    }
+
+    function isValidExpenseEntry(data) {
+      return data.keys().hasAll(['category', 'title', 'amount', 'mode', 'dateStr', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['category', 'title', 'vendorName', 'billNumber', 'amount', 'mode', 'dateStr', 'note', 'createdByUid', 'createdAt']) &&
+        data.category in ['purchase_bill', 'rent', 'electricity', 'salary', 'packaging', 'transport', 'other'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        (!('vendorName' in data) || (data.vendorName is string && data.vendorName.size() <= 100)) &&
+        (!('billNumber' in data) || (data.billNumber is string && data.billNumber.size() <= 60)) &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+        data.mode in ['cash', 'upi', 'bank'] &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdByUid is string && data.createdByUid == request.auth.uid &&
+        data.createdAt == request.time;
+    }
+
+    match /expenses/{expenseId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validId(expenseId) &&
+        isValidExpenseEntry(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin() && validId(expenseId);
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll(['name', 'phone', 'openingBalance', 'totalPaid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'contactName', 'phone', 'gstin', 'city', 'category', 'openingBalance', 'totalPaid', 'notes', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        (!('contactName' in data) || (data.contactName is string && data.contactName.size() <= 100)) &&
+        data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20 &&
+        (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 20)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
+        data.openingBalance is number && data.openingBalance >= 0 && data.openingBalance <= 10000000 &&
+        data.totalPaid is number && data.totalPaid >= 0 && data.totalPaid <= 100000000 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300));
+    }
+
+    match /suppliers/{supplierId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validId(supplierId) &&
+        isValidSupplier(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && validId(supplierId) &&
+        isValidSupplier(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() && validId(supplierId);
+    }
+
+    function isValidCashShift(data) {
+      return data.keys().hasAll(['dateStr', 'openingFloat', 'expectedCash', 'status', 'openedAtIso', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['dateStr', 'openingFloat', 'expectedCash', 'countedCash', 'variance', 'status', 'note', 'openedAtIso', 'closedAtIso', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.openingFloat is number && data.openingFloat >= 0 && data.openingFloat <= 10000000 &&
+        data.expectedCash is number && data.expectedCash >= -10000000 && data.expectedCash <= 100000000 &&
+        (!('countedCash' in data) || (data.countedCash is number && data.countedCash >= 0 && data.countedCash <= 100000000)) &&
+        (!('variance' in data) || (data.variance is number && data.variance >= -100000000 && data.variance <= 100000000)) &&
+        data.status in ['open', 'closed'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.openedAtIso is string && data.openedAtIso.size() <= 40 &&
+        (!('closedAtIso' in data) || (data.closedAtIso is string && data.closedAtIso.size() <= 40)) &&
+        data.createdByUid is string && data.createdByUid.size() <= 128;
+    }
+
+    match /cashRegisterShifts/{shiftId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validId(shiftId) &&
+        isValidCashShift(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && validId(shiftId) &&
+        isValidCashShift(request.resource.data) &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() && validId(shiftId);
+    }
+
+    function isValidProductReview(data) {
+      return data.keys().hasAll(['productId', 'orderId', 'orderNumber', 'reviewerUid', 'reviewerName', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['productId', 'orderId', 'orderNumber', 'reviewerUid', 'reviewerName', 'rating', 'title', 'comment', 'createdAt', 'updatedAt']) &&
+        data.productId is string && validId(data.productId) &&
+        data.orderId is string && validId(data.orderId) &&
+        data.orderNumber is string && data.orderNumber.size() >= 2 && data.orderNumber.size() <= 40 &&
+        data.reviewerUid is string && data.reviewerUid.size() <= 128 &&
+        data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 80 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 100)) &&
+        data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 500;
+    }
+
+    match /productReviews/{reviewId} {
+      allow read: if (resource.data.productId is string && resource.data.rating is number) || isAdmin() || partnerHas('canManageProducts');
+      allow create: if verified() && validId(reviewId) &&
+        isValidProductReview(request.resource.data) &&
+        request.resource.data.reviewerUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        exists(/databases/$(database)/documents/orders/$(request.resource.data.orderId)) &&
+        get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.customerId == request.auth.uid &&
+        get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status in ['pending', 'confirmed', 'packed', 'shipped', 'out_for_delivery', 'delivered', 'return_requested'];
+      allow update: if verified() && validId(reviewId) &&
+        isValidProductReview(request.resource.data) &&
+        request.resource.data.productId == resource.data.productId &&
+        request.resource.data.orderId == resource.data.orderId &&
+        request.resource.data.reviewerUid == resource.data.reviewerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        (isAdmin() || resource.data.reviewerUid == request.auth.uid);
+      allow delete: if verified() && validId(reviewId) &&
+        (isAdmin() || resource.data.reviewerUid == request.auth.uid);
+    }
+
+    function isValidStockWaitlist(data) {
+      return data.keys().hasAll(['productId', 'productName', 'customerUid', 'customerName', 'customerPhone', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['productId', 'productName', 'productSku', 'customerUid', 'customerName', 'customerPhone', 'status', 'notifiedAtIso', 'createdAt', 'updatedAt']) &&
+        data.productId is string && validId(data.productId) &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140 &&
+        (!('productSku' in data) || (data.productSku is string && data.productSku.size() <= 40)) &&
+        data.customerUid is string && data.customerUid.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 10 && data.customerPhone.size() <= 20 &&
+        data.status in ['waiting', 'notified'] &&
+        (!('notifiedAtIso' in data) || (data.notifiedAtIso is string && data.notifiedAtIso.size() <= 40));
+    }
+
+    match /stockWaitlist/{waitlistId} {
+      allow read: if verified() && (isAdmin() || partnerHas('canManageProducts') || resource.data.customerUid == request.auth.uid);
+      allow create: if verified() && validId(waitlistId) &&
+        isValidStockWaitlist(request.resource.data) &&
+        request.resource.data.customerUid == request.auth.uid &&
+        request.resource.data.status == 'waiting' &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canManageProducts')) && validId(waitlistId) &&
+        isValidStockWaitlist(request.resource.data) &&
+        request.resource.data.customerUid == resource.data.customerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if verified() && validId(waitlistId) &&
+        (isAdmin() || partnerHas('canManageProducts') || resource.data.customerUid == request.auth.uid);
+    }
+
+    function isValidStockInGrn(data) {
+      return data.keys().hasAll(['grnNumber', 'supplierName', 'dateStr', 'totalAmount', 'items', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['grnNumber', 'supplierId', 'supplierName', 'billNumber', 'dateStr', 'totalAmount', 'note', 'loggedAsExpense', 'items', 'createdByUid', 'createdAt']) &&
+        data.grnNumber is string && data.grnNumber.size() >= 3 && data.grnNumber.size() <= 40 &&
+        (!('supplierId' in data) || (data.supplierId is string && data.supplierId.size() <= 128)) &&
+        data.supplierName is string && data.supplierName.size() >= 2 && data.supplierName.size() <= 120 &&
+        (!('billNumber' in data) || (data.billNumber is string && data.billNumber.size() <= 60)) &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        (!('loggedAsExpense' in data) || data.loggedAsExpense is bool) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+        data.createdByUid is string && data.createdByUid == request.auth.uid &&
+        data.createdAt == request.time;
+    }
+
+    match /stockInGrns/{grnId} {
+      allow read: if isAdmin() || partnerHas('canManageProducts');
+      allow create: if (isAdmin() || partnerHas('canManageProducts')) && validId(grnId) &&
+        isValidStockInGrn(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin() && validId(grnId);
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll(['name', 'role', 'phone', 'monthlySalary', 'joiningDate', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'role', 'phone', 'monthlySalary', 'joiningDate', 'status', 'upiId', 'notes', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.role is string && data.role.size() >= 2 && data.role.size() <= 60 &&
+        data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20 &&
+        data.monthlySalary is number && data.monthlySalary >= 0 && data.monthlySalary <= 10000000 &&
+        data.joiningDate is string && data.joiningDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.status in ['active', 'inactive'] &&
+        (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 80)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240));
+    }
+
+    match /staffMembers/{staffId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validId(staffId) &&
+        isValidStaffMember(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && validId(staffId) &&
+        isValidStaffMember(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() && validId(staffId);
+    }
+
+    function isValidStaffAttendance(data) {
+      return data.keys().hasAll(['staffId', 'staffName', 'dateStr', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['staffId', 'staffName', 'dateStr', 'status', 'note', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.staffId is string && validId(data.staffId) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 100 &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.status in ['present', 'half_day', 'absent', 'paid_leave'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 160)) &&
+        data.createdByUid is string && data.createdByUid.size() <= 128;
+    }
+
+    match /staffAttendance/{attendanceId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validId(attendanceId) &&
+        isValidStaffAttendance(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        exists(/databases/$(database)/documents/staffMembers/$(request.resource.data.staffId));
+      allow update: if isAdmin() && validId(attendanceId) &&
+        isValidStaffAttendance(request.resource.data) &&
+        request.resource.data.staffId == resource.data.staffId &&
+        request.resource.data.dateStr == resource.data.dateStr &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() && validId(attendanceId);
+    }
+
+    function isValidStaffAdvance(data) {
+      return data.keys().hasAll(['staffId', 'staffName', 'entryType', 'amount', 'mode', 'dateStr', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['staffId', 'staffName', 'entryType', 'amount', 'mode', 'dateStr', 'note', 'createdByUid', 'createdAt']) &&
+        data.staffId is string && validId(data.staffId) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 100 &&
+        data.entryType in ['advance', 'bonus', 'salary_paid'] &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+        data.mode in ['cash', 'upi', 'bank'] &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdByUid is string && data.createdByUid == request.auth.uid &&
+        data.createdAt == request.time;
+    }
+
+    match /staffAdvances/{advanceId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validId(advanceId) &&
+        isValidStaffAdvance(request.resource.data) &&
+        exists(/databases/$(database)/documents/staffMembers/$(request.resource.data.staffId));
+      allow update: if false;
+      allow delete: if isAdmin() && validId(advanceId);
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.keys().hasAll(['customerId', 'customerName', 'entryType', 'amount', 'reason', 'dateStr', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['customerId', 'customerName', 'customerUid', 'entryType', 'amount', 'reason', 'referenceOrder', 'dateStr', 'createdByUid', 'createdAt']) &&
+        data.customerId is string && validId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        (!('customerUid' in data) || (data.customerUid is string && data.customerUid.size() <= 128)) &&
+        data.entryType in ['credit', 'debit'] &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 180 &&
+        (!('referenceOrder' in data) || (data.referenceOrder is string && data.referenceOrder.size() <= 60)) &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.createdByUid is string && data.createdByUid == request.auth.uid &&
+        data.createdAt == request.time;
+    }
+
+    match /walletTransactions/{txId} {
+      allow read: if verified() && (isAdmin() || partnerHas('canOpenPosCrm') || ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid));
+      allow create: if (isAdmin() || partnerHas('canOpenPosCrm')) && validId(txId) &&
+        isValidWalletTransaction(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin() && validId(txId);
+    }
+
+    function isValidProductQuestion(data) {
+      return data.keys().hasAll(['productId', 'productName', 'askerUid', 'askerName', 'question', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['productId', 'productName', 'askerUid', 'askerName', 'question', 'answer', 'answeredByName', 'answeredAtIso', 'createdAt', 'updatedAt']) &&
+        data.productId is string && validId(data.productId) &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140 &&
+        data.askerUid is string && data.askerUid.size() <= 128 &&
+        data.askerName is string && data.askerName.size() >= 1 && data.askerName.size() <= 80 &&
+        data.question is string && data.question.size() >= 3 && data.question.size() <= 320 &&
+        (!('answer' in data) || (data.answer is string && data.answer.size() <= 500)) &&
+        (!('answeredByName' in data) || (data.answeredByName is string && data.answeredByName.size() <= 80)) &&
+        (!('answeredAtIso' in data) || (data.answeredAtIso is string && data.answeredAtIso.size() <= 40));
+    }
+
+    match /productQuestions/{questionId} {
+      allow read: if (resource.data.productId is string && resource.data.question is string) || isAdmin() || partnerHas('canManageProducts');
+      allow create: if verified() && validId(questionId) &&
+        isValidProductQuestion(request.resource.data) &&
+        request.resource.data.askerUid == request.auth.uid &&
+        !('answer' in request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canManageProducts')) && validId(questionId) &&
+        isValidProductQuestion(request.resource.data) &&
+        request.resource.data.productId == resource.data.productId &&
+        request.resource.data.askerUid == resource.data.askerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if verified() && validId(questionId) &&
+        (isAdmin() || resource.data.askerUid == request.auth.uid);
+    }
+
+    function isValidProductBundle(data) {
+      return data.keys().hasAll(['name', 'comboPrice', 'originalPrice', 'items', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'description', 'imageUrl', 'comboPrice', 'originalPrice', 'items', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 140 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        data.comboPrice is number && data.comboPrice > 0 && data.comboPrice <= 10000000 &&
+        data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 10000000 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 20 &&
+        data.isActive is bool;
+    }
+
+    match /productBundles/{bundleId} {
+      allow read: if resource.data.isActive == true || isAdmin() || partnerHas('canManageProducts') || partnerHas('canSeeBusinessOs');
+      allow create: if (isAdmin() || partnerHas('canManageProducts')) && validId(bundleId) &&
+        isValidProductBundle(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canManageProducts')) && validId(bundleId) &&
+        isValidProductBundle(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if (isAdmin() || partnerHas('canManageProducts')) && validId(bundleId);
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['ticketNumber', 'customerUid', 'customerName', 'customerPhone', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ticketNumber', 'orderId', 'orderNumber', 'customerUid', 'customerName', 'customerPhone', 'category', 'subject', 'message', 'status', 'adminReply', 'repliedAtIso', 'createdAt', 'updatedAt']) &&
+        data.ticketNumber is string && data.ticketNumber.size() >= 4 && data.ticketNumber.size() <= 40 &&
+        data.ticketNumber.matches('^[A-Z0-9_-]+$') &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        data.customerUid is string && data.customerUid.size() >= 1 && data.customerUid.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() <= 20 &&
+        data.category in ['order_delay', 'damaged', 'wrong_item', 'payment', 'refund', 'other'] &&
+        data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 140 &&
+        data.message is string && data.message.size() >= 4 && data.message.size() <= 800 &&
+        data.status in ['open', 'in_progress', 'resolved', 'closed'] &&
+        (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 800)) &&
+        (!('repliedAtIso' in data) || (data.repliedAtIso is string && data.repliedAtIso.size() <= 40));
+    }
+
+    match /supportTickets/{ticketId} {
+      allow read: if verified() && (isAdmin() || partnerHas('canViewOrders') || resource.data.customerUid == request.auth.uid);
+      allow create: if verified() && validId(ticketId) &&
+        isValidSupportTicket(request.resource.data) &&
+        request.resource.data.customerUid == request.auth.uid &&
+        request.resource.data.status == 'open' &&
+        !('adminReply' in request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canViewOrders')) && validId(ticketId) &&
+        isValidSupportTicket(request.resource.data) &&
+        request.resource.data.customerUid == resource.data.customerUid &&
+        request.resource.data.ticketNumber == resource.data.ticketNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if verified() && validId(ticketId) &&
+        (isAdmin() || resource.data.customerUid == request.auth.uid);
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll(['subscriptionNumber', 'customerUid', 'customerName', 'customerPhone', 'address', 'state', 'pincode', 'productId', 'productName', 'qty', 'unitPrice', 'frequency', 'nextDeliveryDate', 'status', 'paymentMethod', 'ordersGeneratedCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['subscriptionNumber', 'customerUid', 'customerId', 'customerName', 'customerPhone', 'address', 'area', 'city', 'state', 'pincode', 'deliveryTimeSlot', 'productId', 'productName', 'productSku', 'productImageUrl', 'variantLabel', 'qty', 'unitPrice', 'frequency', 'nextDeliveryDate', 'status', 'paymentMethod', 'ordersGeneratedCount', 'lastOrderNumber', 'createdAt', 'updatedAt']) &&
+        data.subscriptionNumber is string && data.subscriptionNumber.size() >= 4 && data.subscriptionNumber.size() <= 40 &&
+        data.subscriptionNumber.matches('^[A-Z0-9_-]+$') &&
+        data.customerUid is string && data.customerUid.size() >= 1 && data.customerUid.size() <= 128 &&
+        (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() <= 20 &&
+        data.address is string && data.address.size() >= 2 && data.address.size() <= 300 &&
+        (!('area' in data) || (data.area is string && data.area.size() <= 100)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+        data.state is string && data.state.size() <= 60 &&
+        data.pincode is string && data.pincode.size() <= 12 &&
+        (!('deliveryTimeSlot' in data) || (data.deliveryTimeSlot is string && data.deliveryTimeSlot.size() <= 80)) &&
+        data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128 &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 160 &&
+        (!('productSku' in data) || (data.productSku is string && data.productSku.size() <= 60)) &&
+        (!('productImageUrl' in data) || (data.productImageUrl is string && data.productImageUrl.size() <= 500)) &&
+        (!('variantLabel' in data) || (data.variantLabel is string && data.variantLabel.size() <= 60)) &&
+        data.qty is number && data.qty >= 1 && data.qty <= 100 &&
+        data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 1000000 &&
+        data.frequency in ['daily', 'alternate_days', 'weekly', 'biweekly', 'monthly'] &&
+        data.nextDeliveryDate is string && data.nextDeliveryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.status in ['active', 'paused', 'cancelled'] &&
+        data.paymentMethod in ['cod', 'partial', 'online', 'khata'] &&
+        data.ordersGeneratedCount is number && data.ordersGeneratedCount >= 0 && data.ordersGeneratedCount <= 10000 &&
+        (!('lastOrderNumber' in data) || (data.lastOrderNumber is string && data.lastOrderNumber.size() <= 40));
+    }
+
+    match /subscriptions/{subId} {
+      allow read: if verified() && (isAdmin() || partnerHas('canViewOrders') || resource.data.customerUid == request.auth.uid);
+      allow create: if verified() && validId(subId) &&
+        isValidSubscription(request.resource.data) &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.ordersGeneratedCount == 0 &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        (isAdmin() || partnerHas('canViewOrders') || request.resource.data.customerUid == request.auth.uid);
+      allow update: if verified() && validId(subId) &&
+        isValidSubscription(request.resource.data) &&
+        request.resource.data.customerUid == resource.data.customerUid &&
+        request.resource.data.subscriptionNumber == resource.data.subscriptionNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time && (
+          isAdmin() ||
+          partnerHas('canViewOrders') ||
+          (resource.data.customerUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'frequency', 'nextDeliveryDate', 'qty', 'deliveryTimeSlot', 'address', 'area', 'city', 'state', 'pincode', 'updatedAt']))
+        );
+      allow delete: if verified() && validId(subId) &&
+        (isAdmin() || resource.data.customerUid == request.auth.uid);
+    }
+
+    function isValidStockAdjustment(data) {
+      return data.keys().hasAll(['productId', 'productName', 'sku', 'previousQty', 'deltaQty', 'newQty', 'reason', 'dateStr', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['productId', 'productName', 'sku', 'previousQty', 'deltaQty', 'newQty', 'reason', 'note', 'dateStr', 'unitCost', 'estimatedLoss', 'createdByUid', 'createdAt']) &&
+        data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128 &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 160 &&
+        data.sku is string && data.sku.size() <= 60 &&
+        data.previousQty is number && data.previousQty >= 0 && data.previousQty <= 1000000 &&
+        data.deltaQty is number && data.deltaQty >= -1000000 && data.deltaQty <= 1000000 &&
+        data.newQty is number && data.newQty >= 0 && data.newQty <= 1000000 &&
+        data.reason in ['physical_count', 'damage', 'expiry_writeoff', 'theft_loss', 'manual_add', 'return_restock'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        (!('unitCost' in data) || (data.unitCost is number && data.unitCost >= 0 && data.unitCost <= 10000000)) &&
+        (!('estimatedLoss' in data) || (data.estimatedLoss is number && data.estimatedLoss >= 0 && data.estimatedLoss <= 100000000)) &&
+        data.createdByUid is string && data.createdByUid == request.auth.uid;
+    }
+
+    match /stockAdjustments/{adjId} {
+      allow read: if isAdmin() || partnerHas('canManageProducts');
+      allow create: if (isAdmin() || partnerHas('canManageProducts')) && validId(adjId) &&
+        isValidStockAdjustment(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    function isValidReferralRecord(data) {
+      return data.keys().hasAll(['referralCode', 'referrerUid', 'referrerName', 'refereeUid', 'refereeName', 'status', 'rewardAmount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['referralCode', 'referrerUid', 'referrerName', 'refereeUid', 'refereeName', 'refereePhone', 'orderId', 'orderNumber', 'status', 'rewardCouponCode', 'rewardAmount', 'createdAt', 'updatedAt']) &&
+        data.referralCode is string && data.referralCode.size() >= 4 && data.referralCode.size() <= 30 &&
+        data.referralCode.matches('^[A-Z0-9_-]+$') &&
+        data.referrerUid is string && data.referrerUid.size() >= 1 && data.referrerUid.size() <= 128 &&
+        data.referrerName is string && data.referrerName.size() >= 1 && data.referrerName.size() <= 100 &&
+        data.refereeUid is string && data.refereeUid.size() >= 1 && data.refereeUid.size() <= 128 &&
+        data.refereeName is string && data.refereeName.size() >= 1 && data.refereeName.size() <= 100 &&
+        (!('refereePhone' in data) || (data.refereePhone is string && data.refereePhone.size() <= 20)) &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        data.status in ['pending', 'rewarded'] &&
+        (!('rewardCouponCode' in data) || (data.rewardCouponCode is string && data.rewardCouponCode.size() <= 30)) &&
+        data.rewardAmount is number && data.rewardAmount >= 0 && data.rewardAmount <= 10000;
+    }
+
+    match /referrals/{referralId} {
+      allow read: if verified() && (isAdmin() || partnerHas('canManageCoupons') || partnerHas('canViewOrders') || resource.data.referrerUid == request.auth.uid || resource.data.refereeUid == request.auth.uid);
+      allow create: if (isAdmin() || partnerHas('canViewOrders') || partnerHas('canManageCoupons')) && validId(referralId) &&
+        isValidReferralRecord(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canViewOrders') || partnerHas('canManageCoupons')) && validId(referralId) &&
+        isValidReferralRecord(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidEmiPlan(data) {
+      return data.keys().hasAll(['planNumber', 'customerName', 'customerPhone', 'totalAmount', 'downPayment', 'financedAmount', 'installmentsCount', 'monthlyAmount', 'startDate', 'status', 'installments', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['planNumber', 'orderId', 'orderNumber', 'customerId', 'customerName', 'customerPhone', 'totalAmount', 'downPayment', 'financedAmount', 'installmentsCount', 'monthlyAmount', 'startDate', 'status', 'installments', 'note', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.planNumber is string && data.planNumber.size() >= 4 && data.planNumber.size() <= 40 &&
+        data.planNumber.matches('^[A-Z0-9_-]+$') &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() <= 20 &&
+        data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 10000000 &&
+        data.downPayment is number && data.downPayment >= 0 && data.downPayment <= 10000000 &&
+        data.financedAmount is number && data.financedAmount >= 0 && data.financedAmount <= 10000000 &&
+        data.installmentsCount is number && data.installmentsCount >= 1 && data.installmentsCount <= 60 &&
+        data.monthlyAmount is number && data.monthlyAmount >= 0 && data.monthlyAmount <= 10000000 &&
+        data.startDate is string && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.status in ['active', 'completed', 'defaulted'] &&
+        data.installments is list && data.installments.size() >= 1 && data.installments.size() <= 60 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /emiPlans/{planId} {
+      allow read: if isAdmin() || partnerHas('canOpenPosCrm') || partnerHas('canViewOrders') || (
+        verified() &&
+        'customerId' in resource.data &&
+        resource.data.customerId is string &&
+        resource.data.customerId.size() > 0 &&
+        exists(/databases/$(database)/documents/customers/$(resource.data.customerId)) &&
+        get(/databases/$(database)/documents/customers/$(resource.data.customerId)).data.ownerUid == request.auth.uid
+      );
+      allow create: if (isAdmin() || partnerHas('canOpenPosCrm') || partnerHas('canViewOrders')) && validId(planId) &&
+        isValidEmiPlan(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canOpenPosCrm') || partnerHas('canViewOrders')) && validId(planId) &&
+        isValidEmiPlan(request.resource.data) &&
+        request.resource.data.planNumber == resource.data.planNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidStockTransfer(data) {
+      return data.keys().hasAll(['transferNumber', 'productId', 'productName', 'sku', 'fromLocation', 'toLocation', 'qty', 'dateStr', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['transferNumber', 'productId', 'productName', 'sku', 'fromLocation', 'toLocation', 'qty', 'dateStr', 'note', 'createdByUid', 'createdAt']) &&
+        data.transferNumber is string && data.transferNumber.size() >= 4 && data.transferNumber.size() <= 40 &&
+        data.transferNumber.matches('^[A-Z0-9_-]+$') &&
+        data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128 &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 160 &&
+        data.sku is string && data.sku.size() <= 60 &&
+        data.fromLocation in ['main_shop', 'godown'] &&
+        data.toLocation in ['main_shop', 'godown'] &&
+        data.fromLocation != data.toLocation &&
+        data.qty is number && data.qty >= 1 && data.qty <= 1000000 &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdByUid is string && data.createdByUid == request.auth.uid;
+    }
+
+    match /stockTransfers/{transferId} {
+      allow read: if isAdmin() || partnerHas('canManageProducts');
+      allow create: if (isAdmin() || partnerHas('canManageProducts')) && validId(transferId) &&
+        isValidStockTransfer(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    function isValidQuotation(data) {
+      return data.keys().hasAll(['quoteNumber', 'customerName', 'customerPhone', 'state', 'pincode', 'validUntil', 'status', 'items', 'subtotal', 'gstTotal', 'discountTotal', 'grandTotal', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['quoteNumber', 'customerId', 'customerName', 'customerPhone', 'customerEmail', 'buyerGstin', 'buyerCompanyName', 'address', 'city', 'state', 'pincode', 'validUntil', 'status', 'items', 'subtotal', 'gstTotal', 'discountTotal', 'grandTotal', 'note', 'convertedOrderId', 'convertedOrderNumber', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.quoteNumber is string && data.quoteNumber.size() >= 4 && data.quoteNumber.size() <= 40 &&
+        data.quoteNumber.matches('^[A-Z0-9_-]+$') &&
+        (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() <= 20 &&
+        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 120)) &&
+        (!('buyerGstin' in data) || (data.buyerGstin is string && data.buyerGstin.size() <= 20)) &&
+        (!('buyerCompanyName' in data) || (data.buyerCompanyName is string && data.buyerCompanyName.size() <= 120)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+        data.state is string && data.state.size() <= 60 &&
+        data.pincode is string && data.pincode.size() <= 12 &&
+        data.validUntil is string && data.validUntil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.status in ['draft', 'sent', 'converted', 'expired', 'cancelled'] &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+        data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 100000000 &&
+        data.gstTotal is number && data.gstTotal >= 0 && data.gstTotal <= 100000000 &&
+        data.discountTotal is number && data.discountTotal >= 0 && data.discountTotal <= 100000000 &&
+        data.grandTotal is number && data.grandTotal >= 0 && data.grandTotal <= 100000000 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+        (!('convertedOrderId' in data) || (data.convertedOrderId is string && data.convertedOrderId.size() <= 128)) &&
+        (!('convertedOrderNumber' in data) || (data.convertedOrderNumber is string && data.convertedOrderNumber.size() <= 40)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /quotations/{quotationId} {
+      allow read: if isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm');
+      allow create: if (isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm')) && validId(quotationId) &&
+        isValidQuotation(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm')) && validId(quotationId) &&
+        isValidQuotation(request.resource.data) &&
+        request.resource.data.quoteNumber == resource.data.quoteNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidPurchaseOrder(data) {
+      return data.keys().hasAll(['poNumber', 'supplierName', 'dateStr', 'status', 'items', 'totalAmount', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['poNumber', 'supplierId', 'supplierName', 'supplierPhone', 'dateStr', 'expectedDate', 'status', 'items', 'totalAmount', 'note', 'linkedGrnId', 'linkedGrnNumber', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.poNumber is string && data.poNumber.size() >= 4 && data.poNumber.size() <= 40 &&
+        data.poNumber.matches('^[A-Z0-9_-]+$') &&
+        (!('supplierId' in data) || (data.supplierId is string && data.supplierId.size() <= 128)) &&
+        data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120 &&
+        (!('supplierPhone' in data) || (data.supplierPhone is string && data.supplierPhone.size() <= 20)) &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        (!('expectedDate' in data) || (data.expectedDate is string && data.expectedDate.size() <= 20)) &&
+        data.status in ['draft', 'ordered', 'received', 'cancelled'] &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 60 &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+        (!('linkedGrnId' in data) || (data.linkedGrnId is string && data.linkedGrnId.size() <= 128)) &&
+        (!('linkedGrnNumber' in data) || (data.linkedGrnNumber is string && data.linkedGrnNumber.size() <= 40)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /purchaseOrders/{poId} {
+      allow read: if isAdmin() || partnerHas('canManageProducts');
+      allow create: if (isAdmin() || partnerHas('canManageProducts')) && validId(poId) &&
+        isValidPurchaseOrder(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canManageProducts')) && validId(poId) &&
+        isValidPurchaseOrder(request.resource.data) &&
+        request.resource.data.poNumber == resource.data.poNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidDebitNote(data) {
+      return data.keys().hasAll(['noteNumber', 'supplierName', 'dateStr', 'reason', 'status', 'items', 'taxableAmount', 'gstAmount', 'totalAmount', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['noteNumber', 'supplierId', 'supplierName', 'supplierGstin', 'billNumber', 'dateStr', 'reason', 'status', 'items', 'taxableAmount', 'gstAmount', 'totalAmount', 'note', 'stockDeducted', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.noteNumber is string && data.noteNumber.size() >= 4 && data.noteNumber.size() <= 40 &&
+        data.noteNumber.matches('^[A-Z0-9_-]+$') &&
+        (!('supplierId' in data) || (data.supplierId is string && data.supplierId.size() <= 128)) &&
+        data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120 &&
+        (!('supplierGstin' in data) || (data.supplierGstin is string && data.supplierGstin.size() <= 20)) &&
+        (!('billNumber' in data) || (data.billNumber is string && data.billNumber.size() <= 60)) &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.reason in ['damaged', 'expired', 'wrong_item', 'rate_diff', 'other'] &&
+        data.status in ['issued', 'settled', 'cancelled'] &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 60 &&
+        data.taxableAmount is number && data.taxableAmount >= 0 && data.taxableAmount <= 100000000 &&
+        data.gstAmount is number && data.gstAmount >= 0 && data.gstAmount <= 100000000 &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+        (!('stockDeducted' in data) || data.stockDeducted is bool) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /debitNotes/{debitNoteId} {
+      allow read: if isAdmin() || partnerHas('canManageProducts');
+      allow create: if (isAdmin() || partnerHas('canManageProducts')) && validId(debitNoteId) &&
+        isValidDebitNote(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canManageProducts')) && validId(debitNoteId) &&
+        isValidDebitNote(request.resource.data) &&
+        request.resource.data.noteNumber == resource.data.noteNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidCheque(data) {
+      return data.keys().hasAll(['chequeNumber', 'direction', 'partyName', 'bankName', 'amount', 'chequeDate', 'maturityDate', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['chequeNumber', 'direction', 'partyName', 'partyPhone', 'bankName', 'amount', 'chequeDate', 'maturityDate', 'status', 'note', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.chequeNumber is string && data.chequeNumber.size() >= 3 && data.chequeNumber.size() <= 24 &&
+        data.direction in ['received', 'issued'] &&
+        data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 120 &&
+        (!('partyPhone' in data) || (data.partyPhone is string && data.partyPhone.size() <= 20)) &&
+        data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 80 &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        data.chequeDate is string && data.chequeDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.maturityDate is string && data.maturityDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.status in ['pending', 'deposited', 'cleared', 'bounced'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /cheques/{chequeId} {
+      allow read: if isAdmin() || partnerHas('canOpenPosCrm');
+      allow create: if (isAdmin() || partnerHas('canOpenPosCrm')) && validId(chequeId) &&
+        isValidCheque(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canOpenPosCrm')) && validId(chequeId) &&
+        isValidCheque(request.resource.data) &&
+        request.resource.data.chequeNumber == resource.data.chequeNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidBulkInquiry(data) {
+      return data.keys().hasAll(['inquiryNumber', 'customerName', 'customerPhone', 'occasion', 'itemSummary', 'estimatedBudget', 'neededByDate', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['inquiryNumber', 'customerName', 'customerPhone', 'companyName', 'occasion', 'itemSummary', 'estimatedBudget', 'neededByDate', 'city', 'status', 'linkedQuotationNumber', 'note', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.inquiryNumber is string && data.inquiryNumber.size() >= 4 && data.inquiryNumber.size() <= 40 &&
+        data.inquiryNumber.matches('^[A-Z0-9_-]+$') &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 20 &&
+        (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 120)) &&
+        data.occasion is string && data.occasion.size() <= 80 &&
+        data.itemSummary is string && data.itemSummary.size() >= 3 && data.itemSummary.size() <= 500 &&
+        data.estimatedBudget is number && data.estimatedBudget >= 0 && data.estimatedBudget <= 100000000 &&
+        data.neededByDate is string && data.neededByDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+        data.status in ['new', 'quoted', 'closed'] &&
+        (!('linkedQuotationNumber' in data) || (data.linkedQuotationNumber is string && data.linkedQuotationNumber.size() <= 40)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+        (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128));
+    }
+
+    match /bulkInquiries/{inquiryId} {
+      allow read: if isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm');
+      allow create: if verified() && validId(inquiryId) &&
+        isValidBulkInquiry(request.resource.data) &&
+        request.resource.data.status == 'new' &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm')) && validId(inquiryId) &&
+        isValidBulkInquiry(request.resource.data) &&
+        request.resource.data.inquiryNumber == resource.data.inquiryNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidBankRecon(data) {
+      return data.keys().hasAll(['dateStr', 'mode', 'referenceUtr', 'expectedAmount', 'settledAmount', 'difference', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['dateStr', 'mode', 'referenceUtr', 'expectedAmount', 'settledAmount', 'difference', 'status', 'note', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.mode in ['upi', 'bank_neft', 'card', 'pg_settlement'] &&
+        data.referenceUtr is string && data.referenceUtr.size() >= 2 && data.referenceUtr.size() <= 60 &&
+        data.expectedAmount is number && data.expectedAmount >= 0 && data.expectedAmount <= 100000000 &&
+        data.settledAmount is number && data.settledAmount >= 0 && data.settledAmount <= 100000000 &&
+        data.difference is number && data.difference >= -100000000 && data.difference <= 100000000 &&
+        data.status in ['matched', 'pending', 'mismatch'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /bankReconciliations/{reconId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validId(reconId) &&
+        isValidBankRecon(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && validId(reconId) &&
+        isValidBankRecon(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidCrmFollowUp(data) {
+      return data.keys().hasAll(['customerName', 'customerPhone', 'outcome', 'note', 'callDate', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['customerId', 'customerName', 'customerPhone', 'outcome', 'note', 'callDate', 'nextFollowUpDate', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 4 && data.customerPhone.size() <= 24 &&
+        data.outcome in ['connected', 'no_answer', 'callback', 'converted', 'not_interested'] &&
+        data.note is string && data.note.size() <= 400 &&
+        data.callDate is string && data.callDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        (!('nextFollowUpDate' in data) || (data.nextFollowUpDate is string && data.nextFollowUpDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
+        data.status in ['open', 'done'] &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /crmFollowups/{followUpId} {
+      allow read: if isAdmin() || partnerHas('canOpenPosCrm') || partnerHas('canViewOrders');
+      allow create: if (isAdmin() || partnerHas('canOpenPosCrm') || partnerHas('canViewOrders')) && validId(followUpId) &&
+        isValidCrmFollowUp(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canOpenPosCrm') || partnerHas('canViewOrders')) && validId(followUpId) &&
+        isValidCrmFollowUp(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidWarrantyRecord(data) {
+      return data.keys().hasAll(['serialNumber', 'productName', 'customerName', 'customerPhone', 'purchaseDate', 'expiryDate', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['serialNumber', 'productName', 'orderNumber', 'customerName', 'customerPhone', 'ownerUid', 'purchaseDate', 'expiryDate', 'status', 'claimNote', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.serialNumber is string && data.serialNumber.size() >= 2 && data.serialNumber.size() <= 64 &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140 &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 4 && data.customerPhone.size() <= 24 &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.purchaseDate is string && data.purchaseDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.expiryDate is string && data.expiryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.status in ['active', 'claim_open', 'repaired', 'replaced', 'expired'] &&
+        (!('claimNote' in data) || (data.claimNote is string && data.claimNote.size() <= 360)) &&
+        (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128));
+    }
+
+    match /warrantyRecords/{recordId} {
+      allow read: if isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm') || (verified() && resource.data.ownerUid == request.auth.uid);
+      allow create: if (isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm')) && validId(recordId) &&
+        isValidWarrantyRecord(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if validId(recordId) &&
+        isValidWarrantyRecord(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        (
+          isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm') ||
+          (
+            verified() &&
+            resource.data.ownerUid == request.auth.uid &&
+            request.resource.data.serialNumber == resource.data.serialNumber &&
+            request.resource.data.expiryDate == resource.data.expiryDate &&
+            request.resource.data.status == 'claim_open'
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    function isValidGiftCard(data) {
+      return data.keys().hasAll(['code', 'initialAmount', 'balance', 'active', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'initialAmount', 'balance', 'recipientName', 'recipientPhone', 'occasion', 'expiryDate', 'active', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.code is string && data.code.size() >= 4 && data.code.size() <= 32 &&
+        data.initialAmount is number && data.initialAmount > 0 && data.initialAmount <= 1000000 &&
+        data.balance is number && data.balance >= 0 && data.balance <= data.initialAmount &&
+        (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 100)) &&
+        (!('recipientPhone' in data) || (data.recipientPhone is string && data.recipientPhone.size() <= 24)) &&
+        (!('occasion' in data) || (data.occasion is string && data.occasion.size() <= 60)) &&
+        (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
+        data.active is bool &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /giftCards/{cardId} {
+      allow read: if isAdmin() || partnerHas('canManageCoupons') || partnerHas('canOpenPosCrm') || verified();
+      allow create: if (isAdmin() || partnerHas('canManageCoupons')) && validId(cardId) &&
+        isValidGiftCard(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if validId(cardId) &&
+        isValidGiftCard(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        (
+          isAdmin() || partnerHas('canManageCoupons') ||
+          (
+            verified() &&
+            resource.data.active == true &&
+            request.resource.data.code == resource.data.code &&
+            request.resource.data.initialAmount == resource.data.initialAmount &&
+            request.resource.data.balance <= resource.data.balance &&
+            request.resource.data.active == resource.data.active
+          )
+        );
+      allow delete: if isAdmin() || partnerHas('canManageCoupons');
+    }
+
+    function isValidShopTask(data) {
+      return data.keys().hasAll(['dateStr', 'shift', 'title', 'completed', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['dateStr', 'shift', 'title', 'assignedTo', 'completed', 'handoverNote', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.shift in ['opening', 'day', 'closing'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 80)) &&
+        data.completed is bool &&
+        (!('handoverNote' in data) || (data.handoverNote is string && data.handoverNote.size() <= 300)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /shopTasks/{taskId} {
+      allow read: if isAdmin() || partnerHas('canSeeBusinessOs') || partnerHas('canOpenPosCrm') || partnerHas('canViewOrders');
+      allow create: if (isAdmin() || partnerHas('canSeeBusinessOs') || partnerHas('canOpenPosCrm') || partnerHas('canViewOrders')) && validId(taskId) &&
+        isValidShopTask(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canSeeBusinessOs') || partnerHas('canOpenPosCrm') || partnerHas('canViewOrders')) && validId(taskId) &&
+        isValidShopTask(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidAmcContract(data) {
+      return data.keys().hasAll(['customerName', 'customerPhone', 'itemName', 'startDate', 'renewalDate', 'visitsIncluded', 'visitsDone', 'fee', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['customerId', 'customerName', 'customerPhone', 'itemName', 'serialNumber', 'startDate', 'renewalDate', 'visitsIncluded', 'visitsDone', 'fee', 'status', 'note', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 4 && data.customerPhone.size() <= 24 &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 140 &&
+        (!('serialNumber' in data) || (data.serialNumber is string && data.serialNumber.size() <= 64)) &&
+        data.startDate is string && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.renewalDate is string && data.renewalDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.visitsIncluded is number && data.visitsIncluded >= 0 && data.visitsIncluded <= 100 &&
+        data.visitsDone is number && data.visitsDone >= 0 && data.visitsDone <= 100 &&
+        data.fee is number && data.fee >= 0 && data.fee <= 10000000 &&
+        data.status in ['active', 'due_soon', 'expired', 'renewed'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /amcContracts/{contractId} {
+      allow read: if isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm') || partnerHas('canSeeBusinessOs');
+      allow create: if (isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm') || partnerHas('canSeeBusinessOs')) && validId(contractId) &&
+        isValidAmcContract(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canViewOrders') || partnerHas('canOpenPosCrm') || partnerHas('canSeeBusinessOs')) && validId(contractId) &&
+        isValidAmcContract(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidStaffSalesTarget(data) {
+      return data.keys().hasAll(['staffName', 'monthStr', 'targetAmount', 'commissionPercent', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['staffId', 'staffName', 'monthStr', 'targetAmount', 'commissionPercent', 'manualAchieved', 'note', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        (!('staffId' in data) || (data.staffId is string && data.staffId.size() <= 128)) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 100 &&
+        data.monthStr is string && data.monthStr.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.targetAmount is number && data.targetAmount > 0 && data.targetAmount <= 100000000 &&
+        data.commissionPercent is number && data.commissionPercent >= 0 && data.commissionPercent <= 50 &&
+        (!('manualAchieved' in data) || (data.manualAchieved is number && data.manualAchieved >= 0 && data.manualAchieved <= 100000000)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /staffTargets/{targetId} {
+      allow read: if isAdmin() || partnerHas('canSeeBusinessOs') || partnerHas('canOpenPosCrm');
+      allow create: if (isAdmin() || partnerHas('canSeeBusinessOs') || partnerHas('canOpenPosCrm')) && validId(targetId) &&
+        isValidStaffSalesTarget(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canSeeBusinessOs') || partnerHas('canOpenPosCrm')) && validId(targetId) &&
+        isValidStaffSalesTarget(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function isValidPettyCashVoucher(data) {
+      return data.keys().hasAll(['dateStr', 'direction', 'category', 'amount', 'paidTo', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['dateStr', 'direction', 'category', 'amount', 'paidTo', 'reference', 'note', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.dateStr is string && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.direction in ['cash_out', 'cash_in'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.amount is number && data.amount > 0 && data.amount <= 500000 &&
+        data.paidTo is string && data.paidTo.size() >= 1 && data.paidTo.size() <= 100 &&
+        (!('reference' in data) || (data.reference is string && data.reference.size() <= 60)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    match /pettyCashVouchers/{voucherId} {
+      allow read: if isAdmin() || partnerHas('canSeeBusinessOs') || partnerHas('canOpenPosCrm');
+      allow create: if (isAdmin() || partnerHas('canSeeBusinessOs') || partnerHas('canOpenPosCrm')) && validId(voucherId) &&
+        isValidPettyCashVoucher(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || partnerHas('canSeeBusinessOs') || partnerHas('canOpenPosCrm')) && validId(voucherId) &&
+        isValidPettyCashVoucher(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    function validServiceBookingFields(d) {
+      return d.keys().hasOnly(['serviceId', 'serviceName', 'customerId', 'customerName', 'customerPhone', 'address', 'pincode', 'preferredDate', 'timeSlot', 'price', 'status', 'assignedTech', 'pickupAddress', 'pickupLat', 'pickupLng', 'dropLat', 'dropLng', 'dropFormattedAddress', 'locationSource', 'customerLiveLat', 'customerLiveLng', 'customerLiveUpdatedAt', 'billingMode', 'distanceKm', 'visitCharge', 'timeHours', 'timeCharge', 'daysCount', 'dayCharge', 'baseServiceFee', 'paymentOption', 'paymentStatus', 'paidUpfrontAmount', 'balanceDue', 'upiUtr', 'customerNote', 'state', 'city', 'areaCharge', 'matchedAreaLabel', 'matchedAreaType', 'assignedTechPhone', 'serviceOtp', 'serviceOtpVerified', 'startedAtIso', 'completedAtIso', 'beforePhotoUrl', 'afterPhotoUrl', 'createdAt', 'updatedAt']) &&
+        optStr(d, 'pickupAddress', 300) &&
+        (!('pickupLat' in d) || validLat(d.pickupLat)) &&
+        (!('pickupLng' in d) || validLng(d.pickupLng)) &&
+        (!('dropLat' in d) || validLat(d.dropLat)) &&
+        (!('dropLng' in d) || validLng(d.dropLng)) &&
+        optStr(d, 'dropFormattedAddress', 320) &&
+        (!('locationSource' in d) || d.locationSource in ['browser_gps', 'geocoded_address', 'pincode_fallback']) &&
+        (!('customerLiveLat' in d) || validLat(d.customerLiveLat)) &&
+        (!('customerLiveLng' in d) || validLng(d.customerLiveLng)) &&
+        optStr(d, 'customerLiveUpdatedAt', 40) &&
+        (!('billingMode' in d) || d.billingMode in ['standard', 'hourly', 'daily']) &&
+        optNum(d, 'distanceKm', 0, 5000) &&
+        optNum(d, 'visitCharge', 0, 500000) &&
+        optNum(d, 'timeHours', 0, 720) &&
+        optNum(d, 'timeCharge', 0, 1000000) &&
+        optNum(d, 'daysCount', 0, 365) &&
+        optNum(d, 'dayCharge', 0, 5000000) &&
+        optNum(d, 'baseServiceFee', 0, 10000000) &&
+        (!('paymentOption' in d) || d.paymentOption in ['cod', 'upi_full', 'upi_visit_first']) &&
+        (!('paymentStatus' in d) || d.paymentStatus in ['pending', 'visit_paid', 'paid', 'rejected']) &&
+        optNum(d, 'paidUpfrontAmount', 0, 10000000) &&
+        optNum(d, 'balanceDue', 0, 10000000) &&
+        optStr(d, 'upiUtr', 20) &&
+        optStr(d, 'customerNote', 300) &&
+        optStr(d, 'state', 60) &&
+        optStr(d, 'city', 80) &&
+        optNum(d, 'areaCharge', 0, 500000) &&
+        optStr(d, 'matchedAreaLabel', 100) &&
+        (!('matchedAreaType' in d) || d.matchedAreaType in ['distance', 'pincode', 'state_city']) &&
+        optStr(d, 'assignedTechPhone', 20) &&
+        (!('serviceOtp' in d) || (d.serviceOtp is string && d.serviceOtp.matches('^[0-9]{4}$'))) &&
+        (!('serviceOtpVerified' in d) || d.serviceOtpVerified is bool) &&
+        optStr(d, 'startedAtIso', 40) &&
+        optStr(d, 'completedAtIso', 40) &&
+        (!('beforePhotoUrl' in d) || (d.beforePhotoUrl is string && d.beforePhotoUrl.size() <= 90000 && (d.beforePhotoUrl == '' || d.beforePhotoUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')))) &&
+        (!('afterPhotoUrl' in d) || (d.afterPhotoUrl is string && d.afterPhotoUrl.size() <= 90000 && (d.afterPhotoUrl == '' || d.afterPhotoUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))));
+    }
+
+    match /serviceBookings/{bookingId} {
+      allow read: if verified() && (resource.data.customerId == request.auth.uid || isAdmin() || partnerHas('canManageServices'));
+      allow create: if verified() && validId(bookingId) &&
+        request.resource.data.keys().hasAll(['serviceId', 'serviceName', 'customerId', 'customerName', 'customerPhone', 'address', 'pincode', 'preferredDate', 'timeSlot', 'price', 'status', 'createdAt', 'updatedAt']) &&
+        validServiceBookingFields(request.resource.data) &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time &&
+        (isAdmin() || (request.resource.data.customerId == request.auth.uid && request.resource.data.status == 'booked' && (!('paymentStatus' in request.resource.data) || request.resource.data.paymentStatus == 'pending'))) &&
+        exists(/databases/$(database)/documents/services/$(request.resource.data.serviceId));
+      allow update: if verified() &&
+        validServiceBookingFields(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time &&
+        request.resource.data.customerId == resource.data.customerId && (
+          isAdmin() ||
+          partnerHas('canManageServices') ||
+          (resource.data.status != 'completed' && resource.data.status != 'cancelled' && resource.data.customerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dropLat', 'dropLng', 'dropFormattedAddress', 'locationSource', 'customerLiveLat', 'customerLiveLng', 'customerLiveUpdatedAt', 'updatedAt'])) ||
+          (resource.data.status != 'completed' && resource.data.status != 'cancelled' && resource.data.customerId == request.auth.uid && request.resource.data.status == 'cancelled' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /abandonedCarts/{cartId} {
+      allow read: if verified() && (resource.data.customerId == request.auth.uid || isAdmin() || partnerHas('canOpenPosCrm'));
+      allow create: if verified() && validId(cartId) &&
+        request.resource.data.keys().hasAll(['customerId', 'items', 'cartValue', 'status', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['customerId', 'customerName', 'customerPhone', 'customerEmail', 'pincode', 'items', 'cartValue', 'status', 'createdAt', 'updatedAt']) &&
+        request.resource.data.items is list && request.resource.data.items.size() <= 30 &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time &&
+        (request.resource.data.customerId == request.auth.uid || isAdmin());
+      allow update: if verified() &&
+        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time &&
+        request.resource.data.customerId == resource.data.customerId &&
+        (isAdmin() || partnerHas('canOpenPosCrm') || (resource.data.customerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customerName', 'customerPhone', 'customerEmail', 'pincode', 'items', 'cartValue', 'status', 'updatedAt'])));
+      allow delete: if verified() && (resource.data.customerId == request.auth.uid || isAdmin());
+    }
+
+    match /deliveryBoys/{boyId} {
+      allow read: if verified() && (('userUid' in resource.data && resource.data.userUid == request.auth.uid) || isAdmin() || partnerHas('canViewOrders'));
+      allow create: if isAdmin() && validId(boyId) &&
+        request.resource.data.keys().hasAll(['name', 'phone', 'zone', 'status', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['name', 'phone', 'vehicleNo', 'zone', 'status', 'userUid', 'createdAt', 'updatedAt']) &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if verified() &&
+        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time &&
+        (isAdmin() || ('userUid' in resource.data && resource.data.userUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])));
+      allow delete: if isAdmin();
+    }
+
+    match /storeSettings/{settingId} {
+      allow get: if settingId == 'public';
+      allow list, delete: if false;
+      allow create, update: if isAdmin() && settingId == 'public' &&
+        (!('deliveryGpsMarkerIcon' in request.resource.data) || request.resource.data.deliveryGpsMarkerIcon in ['bike', 'scooter', 'drone']) &&
+        (!('storeLogoUrl' in request.resource.data) || (request.resource.data.storeLogoUrl is string && request.resource.data.storeLogoUrl.size() <= 500)) &&
+        (!('storeLogoFit' in request.resource.data) || request.resource.data.storeLogoFit in ['contain', 'cover']) &&
+        (!('storeLogoShape' in request.resource.data) || request.resource.data.storeLogoShape in ['square', 'wide', 'circle']) &&
+        (!('storeLogoShowText' in request.resource.data) || request.resource.data.storeLogoShowText is bool) &&
+        (!('storeLat' in request.resource.data) || validLat(request.resource.data.storeLat)) &&
+        (!('storeLng' in request.resource.data) || validLng(request.resource.data.storeLng)) &&
+        (!('riderPopupConfig' in request.resource.data) || (
+          request.resource.data.riderPopupConfig is map &&
+          request.resource.data.riderPopupConfig.keys().hasOnly(['enabled', 'autoOpenOnConfirm', 'showContactNumber', 'showLiveLocation', 'showVehicleInfo', 'customTitle', 'customMessage'])
+        )) &&
+        (!('promoCampaign' in request.resource.data) || (
+          request.resource.data.promoCampaign is map &&
+          request.resource.data.promoCampaign.keys().hasOnly(['enabled', 'title', 'subtitle', 'couponCode', 'endsAtIso', 'accent'])
+        )) &&
+        (!('loyaltyEnabled' in request.resource.data) || request.resource.data.loyaltyEnabled is bool) &&
+        (!('loyaltyPointsPer100' in request.resource.data) || (request.resource.data.loyaltyPointsPer100 is number && request.resource.data.loyaltyPointsPer100 >= 0 && request.resource.data.loyaltyPointsPer100 <= 50)) &&
+        (!('deliveryTimeSlots' in request.resource.data) || (request.resource.data.deliveryTimeSlots is list && request.resource.data.deliveryTimeSlots.size() <= 10)) &&
+        (!('referralEnabled' in request.resource.data) || request.resource.data.referralEnabled is bool) &&
+        (!('referralRewardAmount' in request.resource.data) || (request.resource.data.referralRewardAmount is number && request.resource.data.referralRewardAmount >= 0 && request.resource.data.referralRewardAmount <= 5000)) &&
+        (!('referralMinOrderAmount' in request.resource.data) || (request.resource.data.referralMinOrderAmount is number && request.resource.data.referralMinOrderAmount >= 0 && request.resource.data.referralMinOrderAmount <= 100000)) &&
+        (!('flashSaleActive' in request.resource.data) || request.resource.data.flashSaleActive is bool) &&
+        (!('flashSaleTitle' in request.resource.data) || (request.resource.data.flashSaleTitle is string && request.resource.data.flashSaleTitle.size() <= 80)) &&
+        (!('flashSaleDiscountPercent' in request.resource.data) || (request.resource.data.flashSaleDiscountPercent is number && request.resource.data.flashSaleDiscountPercent >= 0 && request.resource.data.flashSaleDiscountPercent <= 75)) &&
+        (!('flashSaleEndsAt' in request.resource.data) || (request.resource.data.flashSaleEndsAt is string && request.resource.data.flashSaleEndsAt.size() <= 40)) &&
+        (!('cartRewardThreshold' in request.resource.data) || (request.resource.data.cartRewardThreshold is number && request.resource.data.cartRewardThreshold >= 0 && request.resource.data.cartRewardThreshold <= 1000000)) &&
+        (!('cartRewardLabel' in request.resource.data) || (request.resource.data.cartRewardLabel is string && request.resource.data.cartRewardLabel.size() <= 80)) &&
+        (!('heroBanners' in request.resource.data) || (request.resource.data.heroBanners is list && request.resource.data.heroBanners.size() <= 5)) &&
+        (!('expenseBudgetCaps' in request.resource.data) || (request.resource.data.expenseBudgetCaps is map && request.resource.data.expenseBudgetCaps.size() <= 10)) &&
+        (!('aiHubConfig' in request.resource.data) || (
+          request.resource.data.aiHubConfig is map &&
+          request.resource.data.aiHubConfig.keys().hasOnly([
+            'enabled', 'voiceEnabled', 'translateEnabled', 'mapsEnabled',
+            'buttonLabel', 'title', 'subtitle', 'defaultTab',
+            'defaultVoice', 'defaultTranslateVoice', 'defaultTargetLang',
+            'voiceSystemPrompt', 'voiceWelcomeText', 'translateHelperText',
+            'mapsPlaceholder', 'mapsSystemPrompt', 'customVoices'
+          ]) &&
+          (!('enabled' in request.resource.data.aiHubConfig) || request.resource.data.aiHubConfig.enabled is bool) &&
+          (!('voiceEnabled' in request.resource.data.aiHubConfig) || request.resource.data.aiHubConfig.voiceEnabled is bool) &&
+          (!('translateEnabled' in request.resource.data.aiHubConfig) || request.resource.data.aiHubConfig.translateEnabled is bool) &&
+          (!('mapsEnabled' in request.resource.data.aiHubConfig) || request.resource.data.aiHubConfig.mapsEnabled is bool) &&
+          (!('buttonLabel' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.buttonLabel is string && request.resource.data.aiHubConfig.buttonLabel.size() <= 32)) &&
+          (!('title' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.title is string && request.resource.data.aiHubConfig.title.size() <= 80)) &&
+          (!('subtitle' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.subtitle is string && request.resource.data.aiHubConfig.subtitle.size() <= 160)) &&
+          (!('defaultTab' in request.resource.data.aiHubConfig) || request.resource.data.aiHubConfig.defaultTab in ['voice', 'translate', 'maps']) &&
+          (!('defaultVoice' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.defaultVoice is string && request.resource.data.aiHubConfig.defaultVoice.size() <= 60)) &&
+          (!('defaultTranslateVoice' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.defaultTranslateVoice is string && request.resource.data.aiHubConfig.defaultTranslateVoice.size() <= 60)) &&
+          (!('defaultTargetLang' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.defaultTargetLang is string && request.resource.data.aiHubConfig.defaultTargetLang.size() <= 10)) &&
+          (!('voiceSystemPrompt' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.voiceSystemPrompt is string && request.resource.data.aiHubConfig.voiceSystemPrompt.size() <= 600)) &&
+          (!('voiceWelcomeText' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.voiceWelcomeText is string && request.resource.data.aiHubConfig.voiceWelcomeText.size() <= 140)) &&
+          (!('translateHelperText' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.translateHelperText is string && request.resource.data.aiHubConfig.translateHelperText.size() <= 140)) &&
+          (!('mapsPlaceholder' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.mapsPlaceholder is string && request.resource.data.aiHubConfig.mapsPlaceholder.size() <= 120)) &&
+          (!('mapsSystemPrompt' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.mapsSystemPrompt is string && request.resource.data.aiHubConfig.mapsSystemPrompt.size() <= 500)) &&
+          (!('customVoices' in request.resource.data.aiHubConfig) || (request.resource.data.aiHubConfig.customVoices is list && request.resource.data.aiHubConfig.customVoices.size() <= 10))
+        )) &&
+        (!('deliveryChargeRules' in request.resource.data) || (
+          request.resource.data.deliveryChargeRules is map &&
+          request.resource.data.deliveryChargeRules.size() <= 20
+        )) &&
+        (!('productPageConfig' in request.resource.data) || (
+          request.resource.data.productPageConfig is map &&
+          request.resource.data.productPageConfig.keys().hasOnly(['fields', 'customBannerEnabled', 'customBannerText']) &&
+          (!('fields' in request.resource.data.productPageConfig) || (request.resource.data.productPageConfig.fields is map && request.resource.data.productPageConfig.fields.size() <= 40)) &&
+          (!('customBannerEnabled' in request.resource.data.productPageConfig) || request.resource.data.productPageConfig.customBannerEnabled is bool) &&
+          (!('customBannerText' in request.resource.data.productPageConfig) || (request.resource.data.productPageConfig.customBannerText is string && request.resource.data.productPageConfig.customBannerText.size() <= 220))
+        )) &&
+        (!('storeAvailability' in request.resource.data) || (
+          request.resource.data.storeAvailability is map &&
+          request.resource.data.storeAvailability.keys().hasOnly(['mode', 'reopenAtIso', 'closedMessage', 'autoScheduleEnabled', 'openTime', 'closeTime', 'closedDays']) &&
+          (!('mode' in request.resource.data.storeAvailability) || request.resource.data.storeAvailability.mode in ['online', 'offline', 'auto']) &&
+          (!('reopenAtIso' in request.resource.data.storeAvailability) || (request.resource.data.storeAvailability.reopenAtIso is string && request.resource.data.storeAvailability.reopenAtIso.size() <= 40)) &&
+          (!('closedMessage' in request.resource.data.storeAvailability) || (request.resource.data.storeAvailability.closedMessage is string && request.resource.data.storeAvailability.closedMessage.size() <= 240)) &&
+          (!('autoScheduleEnabled' in request.resource.data.storeAvailability) || request.resource.data.storeAvailability.autoScheduleEnabled is bool) &&
+          (!('openTime' in request.resource.data.storeAvailability) || (request.resource.data.storeAvailability.openTime is string && request.resource.data.storeAvailability.openTime.size() <= 8)) &&
+          (!('closeTime' in request.resource.data.storeAvailability) || (request.resource.data.storeAvailability.closeTime is string && request.resource.data.storeAvailability.closeTime.size() <= 8)) &&
+          (!('closedDays' in request.resource.data.storeAvailability) || (request.resource.data.storeAvailability.closedDays is list && request.resource.data.storeAvailability.closedDays.size() <= 7))
+        )) &&
+        (!('smartPopupConfig' in request.resource.data) || (
+          request.resource.data.smartPopupConfig is map &&
+          request.resource.data.smartPopupConfig.keys().hasOnly(['enabled', 'trackInterest', 'position', 'delaySeconds', 'backgroundAlertsEnabled', 'maxPerDay', 'scheduleTimes']) &&
+          (!('enabled' in request.resource.data.smartPopupConfig) || request.resource.data.smartPopupConfig.enabled is bool) &&
+          (!('trackInterest' in request.resource.data.smartPopupConfig) || request.resource.data.smartPopupConfig.trackInterest is bool) &&
+          (!('position' in request.resource.data.smartPopupConfig) || request.resource.data.smartPopupConfig.position in ['bottom-left', 'bottom-right']) &&
+          (!('delaySeconds' in request.resource.data.smartPopupConfig) || (request.resource.data.smartPopupConfig.delaySeconds is number && request.resource.data.smartPopupConfig.delaySeconds >= 0 && request.resource.data.smartPopupConfig.delaySeconds <= 30)) &&
+          (!('backgroundAlertsEnabled' in request.resource.data.smartPopupConfig) || request.resource.data.smartPopupConfig.backgroundAlertsEnabled is bool) &&
+          (!('maxPerDay' in request.resource.data.smartPopupConfig) || (request.resource.data.smartPopupConfig.maxPerDay is number && request.resource.data.smartPopupConfig.maxPerDay >= 1 && request.resource.data.smartPopupConfig.maxPerDay <= 12)) &&
+          (!('scheduleTimes' in request.resource.data.smartPopupConfig) || (request.resource.data.smartPopupConfig.scheduleTimes is list && request.resource.data.smartPopupConfig.scheduleTimes.size() <= 12))
+        )) &&
+        (!('announcementBarConfig' in request.resource.data) || (
+          request.resource.data.announcementBarConfig is map &&
+          request.resource.data.announcementBarConfig.keys().hasOnly(['enabled', 'items', 'animation', 'theme', 'speed', 'pauseOnHover', 'dismissible']) &&
+          (!('enabled' in request.resource.data.announcementBarConfig) || request.resource.data.announcementBarConfig.enabled is bool) &&
+          (!('items' in request.resource.data.announcementBarConfig) || (request.resource.data.announcementBarConfig.items is list && request.resource.data.announcementBarConfig.items.size() <= 10)) &&
+          (!('animation' in request.resource.data.announcementBarConfig) || request.resource.data.announcementBarConfig.animation in ['marquee', 'slide', 'pulse', 'static']) &&
+          (!('theme' in request.resource.data.announcementBarConfig) || request.resource.data.announcementBarConfig.theme in ['emerald', 'crimson', 'amber', 'royal', 'midnight', 'sunset']) &&
+          (!('speed' in request.resource.data.announcementBarConfig) || request.resource.data.announcementBarConfig.speed in ['slow', 'normal', 'fast']) &&
+          (!('pauseOnHover' in request.resource.data.announcementBarConfig) || request.resource.data.announcementBarConfig.pauseOnHover is bool) &&
+          (!('dismissible' in request.resource.data.announcementBarConfig) || request.resource.data.announcementBarConfig.dismissible is bool)
+        )) &&
+        (!('orderPageConfig' in request.resource.data) || (
+          request.resource.data.orderPageConfig is map &&
+          request.resource.data.orderPageConfig.keys().hasOnly(['layout', 'boxWidth', 'headerTitle', 'placeOrderLabel', 'whatsappOrderEnabled', 'whatsappOrderLabel', 'sections', 'addressFields']) &&
+          (!('layout' in request.resource.data.orderPageConfig) || request.resource.data.orderPageConfig.layout in ['centered_box', 'drawer']) &&
+          (!('boxWidth' in request.resource.data.orderPageConfig) || request.resource.data.orderPageConfig.boxWidth in ['sm', 'md', 'lg']) &&
+          (!('headerTitle' in request.resource.data.orderPageConfig) || (request.resource.data.orderPageConfig.headerTitle is string && request.resource.data.orderPageConfig.headerTitle.size() <= 80)) &&
+          (!('placeOrderLabel' in request.resource.data.orderPageConfig) || (request.resource.data.orderPageConfig.placeOrderLabel is string && request.resource.data.orderPageConfig.placeOrderLabel.size() <= 60)) &&
+          (!('whatsappOrderEnabled' in request.resource.data.orderPageConfig) || request.resource.data.orderPageConfig.whatsappOrderEnabled is bool) &&
+          (!('whatsappOrderLabel' in request.resource.data.orderPageConfig) || (request.resource.data.orderPageConfig.whatsappOrderLabel is string && request.resource.data.orderPageConfig.whatsappOrderLabel.size() <= 60)) &&
+          (!('sections' in request.resource.data.orderPageConfig) || (request.resource.data.orderPageConfig.sections is list && request.resource.data.orderPageConfig.sections.size() <= 16)) &&
+          (!('addressFields' in request.resource.data.orderPageConfig) || (request.resource.data.orderPageConfig.addressFields is list && request.resource.data.orderPageConfig.addressFields.size() <= 16))
+        )) &&
+        (!('orderSoundConfig' in request.resource.data) || (
+          request.resource.data.orderSoundConfig is map &&
+          request.resource.data.orderSoundConfig.keys().hasOnly(['enabled', 'activeToneId', 'durationSeconds', 'volume', 'loop', 'repeatGapMs', 'tones']) &&
+          (!('enabled' in request.resource.data.orderSoundConfig) || request.resource.data.orderSoundConfig.enabled is bool) &&
+          (!('activeToneId' in request.resource.data.orderSoundConfig) || (request.resource.data.orderSoundConfig.activeToneId is string && request.resource.data.orderSoundConfig.activeToneId.size() <= 64)) &&
+          (!('durationSeconds' in request.resource.data.orderSoundConfig) || (request.resource.data.orderSoundConfig.durationSeconds is number && request.resource.data.orderSoundConfig.durationSeconds >= 1 && request.resource.data.orderSoundConfig.durationSeconds <= 120)) &&
+          (!('volume' in request.resource.data.orderSoundConfig) || (request.resource.data.orderSoundConfig.volume is number && request.resource.data.orderSoundConfig.volume >= 0.05 && request.resource.data.orderSoundConfig.volume <= 1)) &&
+          (!('loop' in request.resource.data.orderSoundConfig) || request.resource.data.orderSoundConfig.loop is bool) &&
+          (!('repeatGapMs' in request.resource.data.orderSoundConfig) || (request.resource.data.orderSoundConfig.repeatGapMs is number && request.resource.data.orderSoundConfig.repeatGapMs >= 0 && request.resource.data.orderSoundConfig.repeatGapMs <= 5000)) &&
+          (!('tones' in request.resource.data.orderSoundConfig) || (request.resource.data.orderSoundConfig.tones is list && request.resource.data.orderSoundConfig.tones.size() <= 24))
+        )) &&
+        (!('greetingSliderConfig' in request.resource.data) || (
+          request.resource.data.greetingSliderConfig is map &&
+          request.resource.data.greetingSliderConfig.keys().hasOnly([
+            'enabled', 'displayMode', 'autoPlay', 'autoPlayIntervalSec', 'pauseOnHover',
+            'showArrows', 'showDots', 'position', 'desktopVisibleCount', 'mobileVisibleCount',
+            'autoResize', 'sizePreset', 'imageFit', 'orderedCardIds'
+          ]) &&
+          (!('enabled' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.enabled is bool) &&
+          (!('displayMode' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.displayMode in ['slider', 'grid']) &&
+          (!('autoPlay' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.autoPlay is bool) &&
+          (!('autoPlayIntervalSec' in request.resource.data.greetingSliderConfig) || (request.resource.data.greetingSliderConfig.autoPlayIntervalSec is number && request.resource.data.greetingSliderConfig.autoPlayIntervalSec >= 2 && request.resource.data.greetingSliderConfig.autoPlayIntervalSec <= 15)) &&
+          (!('pauseOnHover' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.pauseOnHover is bool) &&
+          (!('showArrows' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.showArrows is bool) &&
+          (!('showDots' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.showDots is bool) &&
+          (!('position' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.position in ['above_header', 'below_header', 'below_search', 'below_hero', 'after_products', 'before_footer']) &&
+          (!('desktopVisibleCount' in request.resource.data.greetingSliderConfig) || (request.resource.data.greetingSliderConfig.desktopVisibleCount is number && request.resource.data.greetingSliderConfig.desktopVisibleCount >= 1 && request.resource.data.greetingSliderConfig.desktopVisibleCount <= 4)) &&
+          (!('mobileVisibleCount' in request.resource.data.greetingSliderConfig) || (request.resource.data.greetingSliderConfig.mobileVisibleCount is number && request.resource.data.greetingSliderConfig.mobileVisibleCount >= 1 && request.resource.data.greetingSliderConfig.mobileVisibleCount <= 2)) &&
+          (!('autoResize' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.autoResize is bool) &&
+          (!('sizePreset' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.sizePreset in ['auto', 'compact', 'standard', 'tall']) &&
+          (!('imageFit' in request.resource.data.greetingSliderConfig) || request.resource.data.greetingSliderConfig.imageFit in ['contain', 'cover']) &&
+          (!('orderedCardIds' in request.resource.data.greetingSliderConfig) || (request.resource.data.greetingSliderConfig.orderedCardIds is list && request.resource.data.greetingSliderConfig.orderedCardIds.size() <= 40))
+        )) &&
+        (!('storeLocations' in request.resource.data) || (
+          request.resource.data.storeLocations is list &&
+          request.resource.data.storeLocations.size() <= 25
+        )) &&
+        (!('riderOrderAcceptConfig' in request.resource.data) || (
+          request.resource.data.riderOrderAcceptConfig is map &&
+          request.resource.data.riderOrderAcceptConfig.keys().hasOnly([
+            'enabled', 'autoBroadcastNewOrders', 'timerSeconds',
+            'ringtoneEnabled', 'ringtoneToneId', 'ringtoneVolume',
+            'title', 'subtitle', 'acceptButtonLabel', 'rejectButtonLabel',
+            'showPickupLocation', 'showDropLocation', 'showAmountAndCod',
+            'showItemsSummary', 'showCustomerPhone', 'showDistance', 'updatedAtIso'
+          ]) &&
+          optBool(request.resource.data.riderOrderAcceptConfig, 'enabled') &&
+          optBool(request.resource.data.riderOrderAcceptConfig, 'autoBroadcastNewOrders') &&
+          optNum(request.resource.data.riderOrderAcceptConfig, 'timerSeconds', 15, 300) &&
+          optBool(request.resource.data.riderOrderAcceptConfig, 'ringtoneEnabled') &&
+          optStr(request.resource.data.riderOrderAcceptConfig, 'ringtoneToneId', 64) &&
+          optNum(request.resource.data.riderOrderAcceptConfig, 'ringtoneVolume', 0.1, 1) &&
+          optStr(request.resource.data.riderOrderAcceptConfig, 'title', 80) &&
+          optStr(request.resource.data.riderOrderAcceptConfig, 'subtitle', 160) &&
+          optStr(request.resource.data.riderOrderAcceptConfig, 'acceptButtonLabel', 48) &&
+          optStr(request.resource.data.riderOrderAcceptConfig, 'rejectButtonLabel', 48) &&
+          optBool(request.resource.data.riderOrderAcceptConfig, 'showPickupLocation') &&
+          optBool(request.resource.data.riderOrderAcceptConfig, 'showDropLocation') &&
+          optBool(request.resource.data.riderOrderAcceptConfig, 'showAmountAndCod') &&
+          optBool(request.resource.data.riderOrderAcceptConfig, 'showItemsSummary') &&
+          optBool(request.resource.data.riderOrderAcceptConfig, 'showCustomerPhone') &&
+          optBool(request.resource.data.riderOrderAcceptConfig, 'showDistance') &&
+          optStr(request.resource.data.riderOrderAcceptConfig, 'updatedAtIso', 40)
+        )) &&
+        (!('orderAutoAlertConfig' in request.resource.data) || (
+          request.resource.data.orderAutoAlertConfig is map &&
+          request.resource.data.orderAutoAlertConfig.keys().hasOnly([
+            'autoAcceptEnabled', 'autoAcceptSeconds', 'emailAlertsEnabled',
+            'smsAlertsEnabled', 'sendOnNewOrder', 'sendOnAutoAccept',
+            'messageTemplate', 'recipients', 'updatedAtIso'
+          ]) &&
+          optBool(request.resource.data.orderAutoAlertConfig, 'autoAcceptEnabled') &&
+          optNum(request.resource.data.orderAutoAlertConfig, 'autoAcceptSeconds', 10, 300) &&
+          optBool(request.resource.data.orderAutoAlertConfig, 'emailAlertsEnabled') &&
+          optBool(request.resource.data.orderAutoAlertConfig, 'smsAlertsEnabled') &&
+          optBool(request.resource.data.orderAutoAlertConfig, 'sendOnNewOrder') &&
+          optBool(request.resource.data.orderAutoAlertConfig, 'sendOnAutoAccept') &&
+          optStr(request.resource.data.orderAutoAlertConfig, 'messageTemplate', 600) &&
+          optMapList(request.resource.data.orderAutoAlertConfig, 'recipients', 20) &&
+          optStr(request.resource.data.orderAutoAlertConfig, 'updatedAtIso', 40)
+        )) &&
+        (!('orderSuccessAutomationConfig' in request.resource.data) || (
+          request.resource.data.orderSuccessAutomationConfig is map &&
+          request.resource.data.orderSuccessAutomationConfig.keys().hasOnly([
+            'enabled', 'autoGeneratePdf', 'autoDownloadPdf', 'autoOpenPdfPreview',
+            'showProductPhotosInPdf', 'showQrCodeInPdf', 'showTrackingLinkInPdf',
+            'popupTitle', 'popupMessage', 'checkOrderButtonLabel', 'pdfFooterNote',
+            'activePresetId', 'presets', 'statusPopupsEnabled', 'playChimeOnStatusPopup',
+            'acceptedPopup', 'shippedPopup', 'deliveredPopup', 'updatedAtIso'
+          ]) &&
+          optBool(request.resource.data.orderSuccessAutomationConfig, 'enabled') &&
+          optBool(request.resource.data.orderSuccessAutomationConfig, 'autoGeneratePdf') &&
+          optBool(request.resource.data.orderSuccessAutomationConfig, 'autoDownloadPdf') &&
+          optBool(request.resource.data.orderSuccessAutomationConfig, 'autoOpenPdfPreview') &&
+          optBool(request.resource.data.orderSuccessAutomationConfig, 'showProductPhotosInPdf') &&
+          optBool(request.resource.data.orderSuccessAutomationConfig, 'showQrCodeInPdf') &&
+          optBool(request.resource.data.orderSuccessAutomationConfig, 'showTrackingLinkInPdf') &&
+          optStr(request.resource.data.orderSuccessAutomationConfig, 'popupTitle', 90) &&
+          optStr(request.resource.data.orderSuccessAutomationConfig, 'popupMessage', 320) &&
+          optStr(request.resource.data.orderSuccessAutomationConfig, 'checkOrderButtonLabel', 48) &&
+          optStr(request.resource.data.orderSuccessAutomationConfig, 'pdfFooterNote', 200) &&
+          optStr(request.resource.data.orderSuccessAutomationConfig, 'activePresetId', 48) &&
+          optMapList(request.resource.data.orderSuccessAutomationConfig, 'presets', 10) &&
+          optBool(request.resource.data.orderSuccessAutomationConfig, 'statusPopupsEnabled') &&
+          optBool(request.resource.data.orderSuccessAutomationConfig, 'playChimeOnStatusPopup') &&
+          (!('acceptedPopup' in request.resource.data.orderSuccessAutomationConfig) || request.resource.data.orderSuccessAutomationConfig.acceptedPopup is map) &&
+          (!('shippedPopup' in request.resource.data.orderSuccessAutomationConfig) || request.resource.data.orderSuccessAutomationConfig.shippedPopup is map) &&
+          (!('deliveredPopup' in request.resource.data.orderSuccessAutomationConfig) || request.resource.data.orderSuccessAutomationConfig.deliveredPopup is map) &&
+          optStr(request.resource.data.orderSuccessAutomationConfig, 'updatedAtIso', 40)
+        )) &&
+        (!('upiPaymentConfig' in request.resource.data) || (
+          request.resource.data.upiPaymentConfig is map &&
+          request.resource.data.upiPaymentConfig.keys().hasOnly([
+            'enabled', 'upiId', 'payeeName', 'qrMode', 'qrImageUrl',
+            'instructions', 'requireUtrConfirmation', 'autoAcceptOnPayment', 'updatedAtIso'
+          ]) &&
+          optBool(request.resource.data.upiPaymentConfig, 'enabled') &&
+          optStr(request.resource.data.upiPaymentConfig, 'upiId', 80) &&
+          optStr(request.resource.data.upiPaymentConfig, 'payeeName', 80) &&
+          (!('qrMode' in request.resource.data.upiPaymentConfig) || request.resource.data.upiPaymentConfig.qrMode in ['dynamic', 'custom_image']) &&
+          optStr(request.resource.data.upiPaymentConfig, 'qrImageUrl', 40000) &&
+          optStr(request.resource.data.upiPaymentConfig, 'instructions', 300) &&
+          optBool(request.resource.data.upiPaymentConfig, 'requireUtrConfirmation') &&
+          optBool(request.resource.data.upiPaymentConfig, 'autoAcceptOnPayment') &&
+          optStr(request.resource.data.upiPaymentConfig, 'updatedAtIso', 40)
+        )) &&
+        (!('directBankConfig' in request.resource.data) || (
+          request.resource.data.directBankConfig is map &&
+          request.resource.data.directBankConfig.keys().hasOnly([
+            'enabled', 'accounts', 'instructions',
+            'requireReferenceConfirmation', 'autoAcceptOnPayment', 'updatedAtIso'
+          ]) &&
+          optBool(request.resource.data.directBankConfig, 'enabled') &&
+          optMapList(request.resource.data.directBankConfig, 'accounts', 10) &&
+          optStr(request.resource.data.directBankConfig, 'instructions', 300) &&
+          optBool(request.resource.data.directBankConfig, 'requireReferenceConfirmation') &&
+          optBool(request.resource.data.directBankConfig, 'autoAcceptOnPayment') &&
+          optStr(request.resource.data.directBankConfig, 'updatedAtIso', 40)
+        )) &&
+        (!('homeCollectionsConfig' in request.resource.data) || (
+          request.resource.data.homeCollectionsConfig is map &&
+          request.resource.data.homeCollectionsConfig.keys().hasOnly([
+            'enabled', 'position', 'mobileAutoFit', 'desktopAutoFit', 'collections', 'updatedAtIso'
+          ]) &&
+          optBool(request.resource.data.homeCollectionsConfig, 'enabled') &&
+          (!('position' in request.resource.data.homeCollectionsConfig) || request.resource.data.homeCollectionsConfig.position in ['below_hero', 'after_products']) &&
+          optBool(request.resource.data.homeCollectionsConfig, 'mobileAutoFit') &&
+          optBool(request.resource.data.homeCollectionsConfig, 'desktopAutoFit') &&
+          optMapList(request.resource.data.homeCollectionsConfig, 'collections', 12) &&
+          optStr(request.resource.data.homeCollectionsConfig, 'updatedAtIso', 40)
+        )) &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    match /privateIntegrations/{docId} {
+      allow get, create, update: if isAdmin() && validId(docId);
+      allow list, delete: if false;
+    }
+
+    match /merchants/{merchantId} {
+      allow read: if isAdmin() || (
+        verified() &&
+        'email' in resource.data &&
+        resource.data.email is string &&
+        resource.data.email != '' &&
+        resource.data.email == request.auth.token.email.lower()
+      );
+      allow create: if isAdmin() && validId(merchantId) &&
+        request.resource.data.keys().hasAll(['businessName', 'ownerName', 'phone', 'commissionPercent', 'status', 'accessEnabled', 'permissions', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['role', 'businessName', 'ownerName', 'phone', 'email', 'gstin', 'city', 'state', 'pincode', 'commissionPercent', 'status', 'accessEnabled', 'permissions', 'notes', 'createdAt', 'updatedAt']) &&
+        (!('role' in request.resource.data) || request.resource.data.role in ['merchant', 'staff']) &&
+        request.resource.data.businessName is string && request.resource.data.businessName.size() <= 120 &&
+        request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 100 &&
+        request.resource.data.status in ['active', 'suspended', 'pending'] &&
+        request.resource.data.accessEnabled is bool &&
+        request.resource.data.commissionPercent is number && request.resource.data.commissionPercent >= 0 && request.resource.data.commissionPercent <= 100 &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() &&
+        request.resource.data.keys().hasOnly(['role', 'businessName', 'ownerName', 'phone', 'email', 'gstin', 'city', 'state', 'pincode', 'commissionPercent', 'status', 'accessEnabled', 'permissions', 'notes', 'createdAt', 'updatedAt']) &&
+        (!('role' in request.resource.data) || request.resource.data.role in ['merchant', 'staff']) &&
+        request.resource.data.businessName is string && request.resource.data.businessName.size() <= 120 &&
+        request.resource.data.status in ['active', 'suspended', 'pending'] &&
+        request.resource.data.accessEnabled is bool &&
+        request.resource.data.commissionPercent is number && request.resource.data.commissionPercent >= 0 && request.resource.data.commissionPercent <= 100 &&
+        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /partnerAccess/{partnerId} {
+      allow get: if isAdmin() || (verified() && partnerId == partnerKey());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && validId(partnerId) &&
+        request.resource.data.keys().hasAll(['merchantId', 'email', 'role', 'status', 'accessEnabled', 'permissions', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['merchantId', 'email', 'role', 'businessName', 'ownerName', 'status', 'accessEnabled', 'permissions', 'updatedAt']) &&
+        request.resource.data.merchantId is string && request.resource.data.merchantId.size() <= 128 &&
+        request.resource.data.email is string && request.resource.data.email.size() <= 120 &&
+        request.resource.data.role in ['merchant', 'staff'] &&
+        request.resource.data.status in ['active', 'suspended', 'pending'] &&
+        request.resource.data.accessEnabled is bool &&
+        request.resource.data.permissions is map &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if verified() && (userId == request.auth.uid || isAdmin());
+      allow list, delete: if isAdmin();
+      allow create: if isAdmin() && validId(userId) && request.resource.data.keys().hasOnly(['email', 'createdAt']) && request.resource.data.createdAt == request.time;
+      allow update: if false;
+    }
+
+    match /linkWatchers/{watcherId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && validId(watcherId) &&
+        request.resource.data.keys().hasAll(['id', 'label', 'url', 'enabled', 'matchMode', 'updatePrice', 'updateMrp', 'updateStock', 'priceAdjustmentType', 'priceAdjustmentValue', 'autoSyncEnabled', 'autoSyncMinutes', 'lastStatus', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly([
+          'id', 'label', 'url', 'enabled', 'matchMode',
+          'targetCategories', 'targetProductIds', 'keywords',
+          'updatePrice', 'updateMrp', 'updateStock',
+          'priceAdjustmentType', 'priceAdjustmentValue',
+          'autoSyncEnabled', 'autoSyncMinutes', 'autoImportNewProducts',
+          'lastCheckedAt', 'lastChangedAt', 'lastExtractedPrice',
+          'lastExtractedStock', 'lastExtractedTitle', 'lastExtractedSummary',
+          'lastMatchedCount', 'lastStatus', 'lastError', 'updatedAt', 'createdAt'
+        ]) &&
+        request.resource.data.label is string && request.resource.data.label.size() <= 140 &&
+        request.resource.data.url is string && request.resource.data.url.size() <= 550 &&
+        request.resource.data.enabled is bool &&
+        request.resource.data.matchMode in ['product', 'category', 'keyword', 'manual', 'all_smart'] &&
+        request.resource.data.priceAdjustmentType in ['exact', 'percent_markup', 'flat_add'] &&
+        request.resource.data.priceAdjustmentValue is number &&
+        request.resource.data.autoSyncEnabled is bool &&
+        (!('autoImportNewProducts' in request.resource.data) || request.resource.data.autoImportNewProducts is bool) &&
+        request.resource.data.autoSyncMinutes is number && request.resource.data.autoSyncMinutes >= 5 && request.resource.data.autoSyncMinutes <= 1440 &&
+        request.resource.data.lastStatus in ['idle', 'ok', 'changed', 'error'] &&
+        (!('targetCategories' in request.resource.data) || (request.resource.data.targetCategories is list && request.resource.data.targetCategories.size() <= 40)) &&
+        (!('targetProductIds' in request.resource.data) || (request.resource.data.targetProductIds is list && request.resource.data.targetProductIds.size() <= 120)) &&
+        (!('keywords' in request.resource.data) || (request.resource.data.keywords is list && request.resource.data.keywords.size() <= 40)) &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /linkSyncLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validId(logId) &&
+        request.resource.data.keys().hasAll(['id', 'watcherId', 'watcherLabel', 'sourceUrl', 'mode', 'changes', 'summary', 'isRead', 'createdAtIso', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['id', 'watcherId', 'watcherLabel', 'sourceUrl', 'mode', 'changes', 'summary', 'isRead', 'createdAtIso', 'createdAt']) &&
+        request.resource.data.mode in ['auto', 'manual'] &&
+        request.resource.data.changes is list && request.resource.data.changes.size() <= 60 &&
+        request.resource.data.summary is string && request.resource.data.summary.size() <= 320 &&
+        request.resource.data.isRead is bool &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']) &&
+        request.resource.data.isRead is bool;
+      allow delete: if isAdmin();
+    }
+
+    match /linkSyncSettings/{settingId} {
+      allow get: if isAdmin() && settingId == 'config';
+      allow list, delete: if false;
+      allow create, update: if isAdmin() && settingId == 'config' &&
+        request.resource.data.keys().hasOnly([
+          'enabled', 'title', 'showOldVsNewPrice', 'showStockChanges',
+          'showMatchReason', 'showSourceLink', 'showTimestamp', 'autoSound', 'updatedAt'
+        ]) &&
+        (!('enabled' in request.resource.data) || request.resource.data.enabled is bool) &&
+        (!('title' in request.resource.data) || (request.resource.data.title is string && request.resource.data.title.size() <= 140)) &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    match /greetingCards/{cardId} {
+      allow read: if resource.data.enabled == true || isAdmin() || partnerHas('canManageCoupons') || partnerHas('canSeeBusinessOs');
+      allow create, update: if (isAdmin() || partnerHas('canManageCoupons')) && validId(cardId) &&
+        request.resource.data.keys().hasAll([
+          'id', 'kind', 'title', 'subtitle', 'badgeText', 'highlightText',
+          'messageText', 'ctaText', 'theme', 'tone', 'language', 'placement',
+          'enabled', 'showOnStorefront', 'createdAtIso', 'updatedAtIso', 'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'id', 'kind', 'title', 'subtitle', 'badgeText', 'highlightText',
+          'messageText', 'ctaText', 'ctaUrl', 'imageUrl', 'couponCode',
+          'refId', 'refName', 'storeStatus', 'storeHoursText',
+          'theme', 'tone', 'language', 'placement',
+          'enabled', 'showOnStorefront', 'createdAtIso', 'updatedAtIso', 'updatedAt'
+        ]) &&
+        request.resource.data.id is string && request.resource.data.id.size() <= 64 &&
+        request.resource.data.kind in ['product', 'service', 'offer', 'coupon', 'flash_sale', 'store_product', 'store_status'] &&
+        request.resource.data.title is string && request.resource.data.title.size() <= 100 &&
+        request.resource.data.subtitle is string && request.resource.data.subtitle.size() <= 180 &&
+        request.resource.data.badgeText is string && request.resource.data.badgeText.size() <= 36 &&
+        request.resource.data.highlightText is string && request.resource.data.highlightText.size() <= 60 &&
+        request.resource.data.messageText is string && request.resource.data.messageText.size() <= 600 &&
+        request.resource.data.ctaText is string && request.resource.data.ctaText.size() <= 36 &&
+        (!('ctaUrl' in request.resource.data) || (request.resource.data.ctaUrl is string && request.resource.data.ctaUrl.size() <= 500)) &&
+        (!('imageUrl' in request.resource.data) || (request.resource.data.imageUrl is string && request.resource.data.imageUrl.size() <= 500)) &&
+        (!('couponCode' in request.resource.data) || (request.resource.data.couponCode is string && request.resource.data.couponCode.size() <= 30)) &&
+        (!('refId' in request.resource.data) || (request.resource.data.refId is string && request.resource.data.refId.size() <= 100)) &&
+        (!('refName' in request.resource.data) || (request.resource.data.refName is string && request.resource.data.refName.size() <= 120)) &&
+        (!('storeStatus' in request.resource.data) || request.resource.data.storeStatus in ['open', 'closed']) &&
+        (!('storeHoursText' in request.resource.data) || (request.resource.data.storeHoursText is string && request.resource.data.storeHoursText.size() <= 100)) &&
+        request.resource.data.theme in ['emerald', 'amber', 'rose', 'royal', 'midnight', 'festival'] &&
+        request.resource.data.tone in ['friendly', 'festive', 'urgent', 'premium'] &&
+        request.resource.data.language in ['en', 'hi'] &&
+        request.resource.data.placement in ['top_strip', 'hero_card'] &&
+        request.resource.data.enabled is bool &&
+        request.resource.data.showOnStorefront is bool &&
+        request.resource.data.createdAtIso is string && request.resource.data.createdAtIso.size() <= 40 &&
+        request.resource.data.updatedAtIso is string && request.resource.data.updatedAtIso.size() <= 40 &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() || partnerHas('canManageCoupons');
+    }
+
+    match /smartPopups/{popupId} {
+      allow read: if resource.data.enabled == true || isAdmin() || partnerHas('canManageCoupons') || partnerHas('canSeeBusinessOs');
+      allow create, update: if (isAdmin() || partnerHas('canManageCoupons')) && validId(popupId) &&
+        request.resource.data.keys().hasAll(['id', 'kind', 'title', 'message', 'ctaText', 'enabled', 'createdAtIso', 'updatedAtIso', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['id', 'kind', 'title', 'message', 'badgeText', 'highlightText', 'imageUrl', 'ctaText', 'linkUrl', 'refId', 'enabled', 'createdAtIso', 'updatedAtIso', 'updatedAt']) &&
+        request.resource.data.id is string && request.resource.data.id.size() <= 64 &&
+        request.resource.data.kind in ['product', 'service', 'text', 'image'] &&
+        request.resource.data.title is string && request.resource.data.title.size() <= 100 &&
+        request.resource.data.message is string && request.resource.data.message.size() <= 260 &&
+        request.resource.data.ctaText is string && request.resource.data.ctaText.size() <= 32 &&
+        (!('badgeText' in request.resource.data) || (request.resource.data.badgeText is string && request.resource.data.badgeText.size() <= 32)) &&
+        (!('highlightText' in request.resource.data) || (request.resource.data.highlightText is string && request.resource.data.highlightText.size() <= 48)) &&
+        (!('imageUrl' in request.resource.data) || (request.resource.data.imageUrl is string && request.resource.data.imageUrl.size() <= 500)) &&
+        (!('linkUrl' in request.resource.data) || (request.resource.data.linkUrl is string && request.resource.data.linkUrl.size() <= 500)) &&
+        (!('refId' in request.resource.data) || (request.resource.data.refId is string && request.resource.data.refId.size() <= 100)) &&
+        request.resource.data.enabled is bool &&
+        request.resource.data.createdAtIso is string && request.resource.data.createdAtIso.size() <= 40 &&
+        request.resource.data.updatedAtIso is string && request.resource.data.updatedAtIso.size() <= 40 &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() || partnerHas('canManageCoupons');
+    }
+
+    match /alertLogs/{logId} {
+      allow read: if isAdmin() || partnerHas('canViewOrders');
+      allow create, update: if verified() && validId(logId) &&
+        request.resource.data.keys().hasAll(['channel', 'status', 'reference', 'summary', 'source', 'atIso', 'createdByUid', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['channel', 'status', 'reference', 'summary', 'source', 'atIso', 'createdByUid', 'createdAt']) &&
+        request.resource.data.channel in ['email', 'sms', 'whatsapp', 'webhook_razorpay', 'webhook_cashfree'] &&
+        request.resource.data.source in ['client', 'server'] &&
+        request.resource.data.status is string && request.resource.data.status.size() <= 60 &&
+        request.resource.data.reference is string && request.resource.data.reference.size() <= 60 &&
+        request.resource.data.summary is string && request.resource.data.summary.size() <= 400 &&
+        request.resource.data.atIso is string && request.resource.data.atIso.size() <= 40 &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin();
+    }
+  }
+}

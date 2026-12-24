@@ -1,0 +1,746 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f9f9f8;
+    color: #18181b;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+.cv-auto-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+@keyframes gps-radar-pulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.72;
+  }
+  70% {
+    opacity: 0.22;
+  }
+  100% {
+    transform: scale(2.45);
+    opacity: 0;
+  }
+}
+
+@keyframes gps-idle-pulse {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+@keyframes gps-beacon-breathe {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.95;
+  }
+}
+
+@keyframes gps-charging-bolt {
+  0%,
+  100% {
+    transform: scale(0.95) rotate(-4deg) translateY(0);
+    opacity: 0.88;
+    filter: drop-shadow(0 0 2px rgba(253, 224, 71, 0.7))
+      drop-shadow(0 0 6px rgba(52, 211, 153, 0.55));
+  }
+  45% {
+    transform: scale(1.32) rotate(4deg) translateY(-1px);
+    opacity: 1;
+    filter: drop-shadow(0 0 5px rgba(254, 240, 138, 1))
+      drop-shadow(0 0 11px rgba(250, 204, 21, 0.95))
+      drop-shadow(0 0 16px rgba(16, 185, 129, 0.9));
+  }
+  70% {
+    transform: scale(1.1) rotate(-2deg) translateY(0);
+    opacity: 0.96;
+    filter: drop-shadow(0 0 3px rgba(253, 224, 71, 0.85))
+      drop-shadow(0 0 8px rgba(52, 211, 153, 0.7));
+  }
+}
+
+@keyframes gps-neon-aura {
+  0%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.95;
+  }
+}
+
+@keyframes gps-spark-up-1 {
+  0% {
+    transform: translate(0, 2px) scale(0.6);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-2px, -2px) scale(1.15);
+  }
+  100% {
+    transform: translate(-6px, -11px) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes gps-spark-up-2 {
+  0% {
+    transform: translate(0, 2px) scale(0.6);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+    transform: translate(2px, -3px) scale(1.1);
+  }
+  100% {
+    transform: translate(7px, -12px) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes gps-spark-up-3 {
+  0% {
+    transform: translate(0, 1px) scale(0.5);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+    transform: translate(0.5px, -4px) scale(1.2);
+  }
+  100% {
+    transform: translate(2px, -14px) scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes gps-critical-radar {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.92;
+  }
+  55% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(2.85);
+    opacity: 0;
+  }
+}
+
+@keyframes gps-critical-ring {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.78;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.7), 0 0 10px rgba(220, 38, 38, 0.65);
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.95), 0 0 18px rgba(220, 38, 38, 0.95);
+  }
+}
+
+.animate-gps-radar {
+  animation: gps-radar-pulse 1.8s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+
+.animate-gps-radar-delayed {
+  animation: gps-radar-pulse 1.8s cubic-bezier(0.2, 0.7, 0.3, 1) 0.9s infinite;
+}
+
+.animate-gps-idle {
+  animation: gps-idle-pulse 2.6s cubic-bezier(0.25, 0.6, 0.35, 1) infinite;
+}
+
+.animate-gps-breathe {
+  animation: gps-beacon-breathe 2s ease-in-out infinite;
+}
+
+.animate-gps-bolt {
+  animation: gps-charging-bolt 0.95s ease-in-out infinite;
+}
+
+.animate-gps-neon-aura {
+  animation: gps-neon-aura 1.05s ease-in-out infinite;
+}
+
+.animate-gps-spark-1 {
+  animation: gps-spark-up-1 1.15s ease-out infinite;
+}
+
+.animate-gps-spark-2 {
+  animation: gps-spark-up-2 1.25s ease-out 0.35s infinite;
+}
+
+.animate-gps-spark-3 {
+  animation: gps-spark-up-3 1.05s ease-out 0.68s infinite;
+}
+
+.animate-gps-critical-radar {
+  animation: gps-critical-radar 1.15s cubic-bezier(0.18, 0.75, 0.3, 1) infinite;
+}
+
+.animate-gps-critical-radar-delayed {
+  animation: gps-critical-radar 1.15s cubic-bezier(0.18, 0.75, 0.3, 1) 0.55s infinite;
+}
+
+.animate-gps-critical-ring {
+  animation: gps-critical-ring 0.9s ease-in-out infinite;
+}
+
+@keyframes speed-badge-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), 0 0 0 0 rgba(251, 191, 36, 0.45);
+  }
+  50% {
+    transform: scale(1.045);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3), 0 0 0 5px rgba(251, 191, 36, 0);
+  }
+}
+
+.animate-speed-badge-pulse {
+  animation: speed-badge-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes gps-arc-flicker {
+  0%,
+  100% {
+    opacity: 0.95;
+    stroke-dashoffset: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  40% {
+    opacity: 1;
+    stroke-dashoffset: -14;
+  }
+  65% {
+    opacity: 0.65;
+  }
+  85% {
+    opacity: 1;
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes gps-arc-stream {
+  0% {
+    stroke-dashoffset: 48;
+    opacity: 0.95;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.95;
+  }
+}
+
+@keyframes gps-orb-travel {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  85% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.animate-gps-arc-flicker {
+  animation: gps-arc-flicker 0.65s linear infinite;
+}
+
+.animate-gps-arc-flicker-alt {
+  animation: gps-arc-flicker 0.85s linear 0.22s infinite;
+}
+
+.animate-gps-particle-stream {
+  animation: gps-arc-stream 0.72s linear infinite;
+}
+
+.animate-gps-particle-stream-slow {
+  animation: gps-arc-stream 1.05s linear 0.3s infinite;
+}
+
+.animate-gps-orb-1 {
+  offset-path: path("M 30 10 Q 48 9 58 29");
+  animation: gps-orb-travel 0.85s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-gps-orb-2 {
+  offset-path: path("M 30 14 Q 39 24 47 30");
+  animation: gps-orb-travel 0.95s cubic-bezier(0.4, 0, 0.2, 1) 0.38s infinite;
+}
+
+.animate-gps-orb-3 {
+  offset-path: path("M 30 12 Q 44 16 66 30");
+  animation: gps-orb-travel 1.05s cubic-bezier(0.4, 0, 0.2, 1) 0.62s infinite;
+}
+
+@keyframes hub-spark-flash {
+  0% {
+    transform: scale(0.35);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1.75);
+    opacity: 1;
+  }
+  45% {
+    transform: scale(1.15);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes hub-shockwave {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.95;
+  }
+  65% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+@keyframes hub-ray-1 {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0, -26px) scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes hub-ray-2 {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(20px, -20px) scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes hub-ray-3 {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(27px, 0) scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes hub-ray-4 {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(20px, 20px) scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes hub-ray-5 {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0, 26px) scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes hub-ray-6 {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-20px, 20px) scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes hub-ray-7 {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-27px, 0) scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes hub-ray-8 {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-20px, -20px) scale(0.15);
+    opacity: 0;
+  }
+}
+
+.animate-hub-flash {
+  animation: hub-spark-flash 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-hub-shockwave {
+  animation: hub-shockwave 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-hub-shockwave-delayed {
+  animation: hub-shockwave 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.14s forwards;
+}
+
+.animate-hub-ray-1 {
+  animation: hub-ray-1 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-hub-ray-2 {
+  animation: hub-ray-2 0.82s cubic-bezier(0.16, 1, 0.3, 1) 0.04s forwards;
+}
+.animate-hub-ray-3 {
+  animation: hub-ray-3 0.78s cubic-bezier(0.16, 1, 0.3, 1) 0.02s forwards;
+}
+.animate-hub-ray-4 {
+  animation: hub-ray-4 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.06s forwards;
+}
+.animate-hub-ray-5 {
+  animation: hub-ray-5 0.76s cubic-bezier(0.16, 1, 0.3, 1) 0.03s forwards;
+}
+.animate-hub-ray-6 {
+  animation: hub-ray-6 0.84s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
+}
+.animate-hub-ray-7 {
+  animation: hub-ray-7 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.01s forwards;
+}
+.animate-hub-ray-8 {
+  animation: hub-ray-8 0.82s cubic-bezier(0.16, 1, 0.3, 1) 0.04s forwards;
+}
+
+@keyframes gps-warning-banner-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.65), 0 0 28px rgba(220, 38, 38, 0.45), 0 10px 25px -5px rgba(0, 0, 0, 0.35);
+    border-color: rgba(254, 202, 202, 0.85);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(248, 113, 113, 0.95), 0 0 46px rgba(220, 38, 38, 0.78), 0 12px 30px -5px rgba(0, 0, 0, 0.45);
+    border-color: rgba(255, 255, 255, 0.98);
+  }
+}
+
+.animate-gps-warning-banner {
+  animation: gps-warning-banner-glow 1.35s ease-in-out infinite;
+}
+
+@keyframes wa-low-battery-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.85), 0 0 12px rgba(37, 211, 102, 0.55);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 8px rgba(37, 211, 102, 0), 0 0 22px rgba(74, 222, 128, 0.92);
+  }
+}
+
+.animate-wa-low-battery-pulse {
+  animation: wa-low-battery-pulse 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes bell-chime-ring {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  15% {
+    transform: rotate(18deg) scale(1.08);
+  }
+  30% {
+    transform: rotate(-16deg) scale(1.08);
+  }
+  45% {
+    transform: rotate(14deg) scale(1.05);
+  }
+  60% {
+    transform: rotate(-10deg) scale(1.03);
+  }
+  75% {
+    transform: rotate(6deg) scale(1);
+  }
+}
+
+.animate-bell-ring {
+  transform-origin: top center;
+  animation: bell-chime-ring 1.3s ease-in-out infinite;
+}
+
+@keyframes search-spotlight-glow {
+  0%,
+  100% {
+    box-shadow: 0 4px 20px -4px rgba(6, 78, 59, 0.16), 0 0 0 1px rgba(6, 95, 70, 0.24);
+  }
+  50% {
+    box-shadow: 0 10px 30px -4px rgba(6, 95, 70, 0.28), 0 0 0 3px rgba(16, 185, 129, 0.22);
+  }
+}
+
+@keyframes search-sheen-sweep {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+}
+
+@keyframes search-keyword-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  84% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.animate-search-spotlight {
+  animation: search-spotlight-glow 3s ease-in-out infinite;
+}
+
+.animate-search-sheen {
+  animation: search-sheen-sweep 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-search-keyword {
+  animation: search-keyword-enter 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes vb-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes vb-announcement-slide {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vb-announcement-sheen {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.vb-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: vb-marquee-scroll var(--vb-marquee-dur, 24s) linear infinite;
+  will-change: transform;
+}
+
+.vb-marquee-wrap:hover .vb-marquee-track-pause {
+  animation-play-state: paused;
+}
+
+.animate-vb-announcement-slide {
+  animation: vb-announcement-slide 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-vb-announcement-sheen {
+  animation: vb-announcement-sheen 3.6s ease-in-out infinite;
+}
+
+@keyframes cart-badge-bounce {
+  0% {
+    transform: scale(1) translateY(0);
+  }
+  26% {
+    transform: scale(1.42) translateY(-4px);
+  }
+  50% {
+    transform: scale(0.9) translateY(1px);
+  }
+  72% {
+    transform: scale(1.16) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-cart-badge-bounce {
+  display: inline-flex;
+  will-change: transform;
+  animation: cart-badge-bounce 0.52s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .barcode-print-sheet,
+  .barcode-print-sheet * {
+    visibility: visible !important;
+  }
+  .barcode-print-sheet {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    padding: 8mm !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .barcode-sticker-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .thermal-print-sheet,
+  .thermal-print-sheet * {
+    visibility: visible !important;
+  }
+  .thermal-print-sheet {
+    position: fixed !important;
+    top: 0 !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 4mm !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
